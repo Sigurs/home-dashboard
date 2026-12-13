@@ -3,12 +3,20 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"net/http"
 	"text/template"
 
 	"github.com/sigurs/home-dashboard/web"
 )
+
+// Pinger is the slice of *pgxpool.Pool the health handler needs. A one-method
+// interface so the handler tests can fake a healthy or unhealthy database
+// without a server; *pgxpool.Pool satisfies it directly.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
 
 // indexTmpl is parsed once at startup; template.Must panics on a broken
 // template, which is what we want for a template that is part of the code.
@@ -28,11 +36,16 @@ var indexHTML = func() []byte {
 //
 // Go 1.22+ http.ServeMux patterns encode the method in the pattern string,
 // e.g. "GET /healthz" only matches GET requests.
-func NewMux() *http.ServeMux {
+func NewMux(pinger Pinger) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		// Static 200 for now; the database ping comes in phase 2.
+		// The request context is cancelled when the client goes away, which
+		// is exactly when a ping should stop.
+		if err := pinger.Ping(r.Context()); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
 

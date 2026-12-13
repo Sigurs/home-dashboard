@@ -12,16 +12,51 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/web"
 )
 
 func main() {
-	listen := flag.String("listen", ":8080", "address to serve on")
+	// JSON logs from the first line on (PLAN.md §6).
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+	configPath := flag.String("config", "/config.yaml", "path to the config file")
 	flag.Parse()
 
-	srv := &http.Server{
-		Addr:    *listen,
-		Handler: web.NewMux(),
+	// flag.Parse stops at the first non-flag argument, so
+	// `dashboard healthcheck` leaves flag.Arg(0) == "healthcheck".
+	if flag.Arg(0) == "healthcheck" {
+		os.Exit(healthcheck(*configPath))
+	}
+	run(*configPath)
+}
+
+// healthcheck is the compose healthcheck command: the distroless runtime
+// image has no curl, so the binary checks its own database connection and
+// exits 0 (healthy) or 1.
+func healthcheck(configPath string) int {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		slog.Error("healthcheck", "err", err)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pool, err := store.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		slog.Error("healthcheck", "err", err)
+		return 1
+	}
+	pool.Close()
+	return 0
+}
+
+func run(configPath string) {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		slog.Error("config", "err", err)
+		os.Exit(1)
 	}
 
 	// signal.NotifyContext cancels ctx on SIGTERM or SIGINT. The server
@@ -32,6 +67,27 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	pool, err := store.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		slog.Error("database", "err", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	if err := store.Migrate(ctx, pool); err != nil {
+		slog.Error("migrations", "err", err)
+		os.Exit(1)
+	}
+
+	// The retention job shares the shutdown context: cancelling ctx on
+	// SIGTERM stops it (PLAN.md §5).
+	store.StartRetention(ctx, pool)
+
+	srv := &http.Server{
+		Addr:    cfg.Listen,
+		Handler: web.LogRequests(web.NewMux(pool)),
+	}
+
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -41,7 +97,7 @@ func main() {
 		}
 	}()
 
-	slog.Info("listening", "addr", *listen)
+	slog.Info("listening", "addr", cfg.Listen)
 	// ListenAndServe always returns an error; ErrServerClosed is the
 	// expected one after a graceful Shutdown, so ignore only that.
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -1,0 +1,23 @@
+listen: ":8080"
+database_url: "${DATABASE_URL}"
+timezone: "Europe/Helsinki"
+mikrotik:
+  base_url: "https://192.168.88.1"
+  user: "dashboard"
+  password: "${MIKROTIK_PASSWORD}"
+  insecure_skip_verify: false
+  ca_file: ""
+  wan_interface: "ether1"
+  wifi_source: "wifi"        # wifi | wireless | capsman
+  poll_interval: "10s"
+electricity:
+  url: "https://api.spot-hinta.fi/TodayAndDayForward"
+  vat_percent: 25.5
+  margin_c_per_kwh: 0
+  cheap_below: 5.0
+  expensive_above: 15.0
+  windows: ["1h", "3h"]
+checks:
+  - {name: "NAS web", type: http, target: "https://nas.lan", group: "servers"}
+  - {name: "NAS ssh", type: ssh,  target: "nas.lan:22",      group: "servers"}
+  - {name: "Router",  type: tcp,  target: "192.168.88.1:443", interval: "60s"}

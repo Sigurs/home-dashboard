@@ -1,0 +1,55 @@
+# Spec Delta: data-store
+
+## Purpose
+
+The Postgres store the dashboard persists to: the schema created by embedded
+migrations at startup and the hourly retention job that keeps history inside
+the limits from PLAN.md §2.
+
+## ADDED Requirements
+
+### Requirement: Schema migrations
+
+The server SHALL embed its migration SQL files in the binary and, at startup,
+apply every migration whose number is higher than the version stored in the
+database, each in its own transaction, recording the applied version. The
+first migration SHALL create the full schema from PLAN.md §5:
+`schema_migrations`, `shortlinks`, `bookmark_groups`, `bookmarks`,
+`check_results`, `wan_samples`, `electricity_prices` and `devices`.
+
+#### Scenario: fresh database
+
+- **WHEN** the server starts against an empty database
+- **THEN** every table from PLAN.md §5 exists
+- **AND** the stored schema version equals the highest migration number
+
+#### Scenario: migration is idempotent
+
+- **WHEN** migrations run a second time against an already-migrated database
+- **THEN** no migration is applied again
+- **AND** the stored schema version is unchanged
+
+#### Scenario: failed migration rolls back
+
+- **WHEN** a migration fails partway through
+- **THEN** its transaction is rolled back and the stored version still
+  reflects only successfully applied migrations
+
+### Requirement: Hourly retention job
+
+While the server runs, a retention job SHALL run hourly and delete rows older
+than the PLAN.md §2 limits: `check_results` and `wan_samples` rows older than
+7 days, and `electricity_prices` rows older than 90 days. The job SHALL NOT
+delete from `devices` — `first_seen`/`last_seen` are the device history. The
+job SHALL stop when the server's shared context is cancelled.
+
+#### Scenario: old rows are removed
+
+- **WHEN** the retention job runs with rows inside and outside each table's
+  limit window
+- **THEN** only the rows older than the limit are deleted
+
+#### Scenario: devices are kept
+
+- **WHEN** the retention job runs
+- **THEN** no row in `devices` is deleted, whatever its `last_seen` value

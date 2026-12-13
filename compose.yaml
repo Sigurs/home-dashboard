@@ -1,6 +1,5 @@
-# Local testing stack (PLAN.md §10). The `db` and `mockapi` services are
-# added in later phases. Dummy credentials, if any, would be inline here —
-# they protect nothing.
+# Local testing stack (PLAN.md §10). Dummy credentials are inline — they
+# protect nothing (PLAN.md §0). The `mockapi` service arrives in phase 6.
 services:
   dashboard:
     build:
@@ -9,6 +8,18 @@ services:
     image: home-dashboard:local
     ports:
       - "8080:8080"
+    volumes:
+      - ./config.compose.yaml:/config.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    # Distroless has no curl, so the binary checks itself (§6).
+    healthcheck:
+      test: ["CMD", "/dashboard", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     # Hardening (§10). distroless nonroot runs as 65532.
     read_only: true
     user: "65532"
@@ -17,15 +28,29 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  db:
+    image: postgres:18-alpine@sha256:21972f924ebcc8ab732377382b38f1c8e192ec060c4a6e52fe6f593ee9b52272
+    environment:
+      # Dummy password, local use only (PLAN.md §0).
+      POSTGRES_PASSWORD: dashboard
+    volumes:
+      # The postgres 18 image declares /var/lib/postgresql as its volume
+      # point; PGDATA lives under it.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   # `./build.sh test` runs: podman-compose --profile test run --rm test
   test:
     image: golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8
     profiles:
       - test
-    # Host networking: the tests need no service discovery, and this keeps
-    # podman-compose from creating/tearing down a project network per run
-    # (rootless podman fails to clean that netns up; see NOTES.md).
-    network_mode: host
+    # On the project network so the tests can resolve `db` (this resolves
+    # the phase-1 networking note; the rootless netns cleanup message on
+    # run/down is cosmetic — exit code stays 0, see NOTES.md).
     working_dir: /src
     volumes:
       - .:/src:ro
@@ -35,8 +60,13 @@ services:
       GOCACHE: /gocache
       GOMODCACHE: /gomod
       GOFLAGS: -buildvcs=false
+      DATABASE_URL: postgres://postgres:dashboard@db:5432/postgres?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
     command: go test -race -count=1 ./...
 
 volumes:
   go-cache:
   go-mod:
+  db-data:

@@ -4,7 +4,7 @@ FROM golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f14
 WORKDIR /src
 
 # Copy the module file first so dependency downloads stay cached while
-# source changes. (No third-party dependencies yet; they arrive in phase 2.)
+# source changes. (pgx and yaml/v4 since phase 2; more may arrive later.)
 COPY go.mod ./
 RUN go mod download
 

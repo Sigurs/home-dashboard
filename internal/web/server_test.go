@@ -1,6 +1,10 @@
 package web
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -8,16 +12,56 @@ import (
 	"testing"
 )
 
+// fakePinger stands in for *pgxpool.Pool so the health handler can be tested
+// without a database.
+type fakePinger struct{ err error }
+
+func (f fakePinger) Ping(ctx context.Context) error { return f.err }
+
 func get(t *testing.T, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	NewMux().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	NewMux(fakePinger{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec
 }
 
 func TestHealthz(t *testing.T) {
 	if rec := get(t, "/healthz"); rec.Code != http.StatusOK {
 		t.Errorf("GET /healthz = %d, want %d", rec.Code, http.StatusOK)
+	}
+}
+
+func TestHealthzDatabaseDown(t *testing.T) {
+	rec := httptest.NewRecorder()
+	mux := NewMux(fakePinger{err: errors.New("connection refused")})
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("GET /healthz = %d, want %d when the ping fails", rec.Code, http.StatusServiceUnavailable)
+	}
+}
+
+func TestLogging(t *testing.T) {
+	var buf bytes.Buffer
+	// Swap in a JSON handler writing to buf; restore the default afterwards.
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	handler := LogRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	line := buf.String()
+	// Exactly one line per request: the JSON handler ends each record with "\n".
+	if n := strings.Count(line, "\n"); n != 1 {
+		t.Errorf("expected exactly 1 log line, got %d: %q", n, line)
+	}
+	for _, want := range []string{`"method":"GET"`, `"path":"/healthz"`, `"status":418`, `"duration_ms":`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("log line %q does not contain %s", line, want)
+		}
 	}
 }
 
