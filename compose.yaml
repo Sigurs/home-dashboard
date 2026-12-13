@@ -1,0 +1,42 @@
+# Local testing stack (PLAN.md §10). The `db` and `mockapi` services are
+# added in later phases. Dummy credentials, if any, would be inline here —
+# they protect nothing.
+services:
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    image: home-dashboard:local
+    ports:
+      - "8080:8080"
+    # Hardening (§10). distroless nonroot runs as 65532.
+    read_only: true
+    user: "65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # `./build.sh test` runs: podman-compose --profile test run --rm test
+  test:
+    image: golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8
+    profiles:
+      - test
+    # Host networking: the tests need no service discovery, and this keeps
+    # podman-compose from creating/tearing down a project network per run
+    # (rootless podman fails to clean that netns up; see NOTES.md).
+    network_mode: host
+    working_dir: /src
+    volumes:
+      - .:/src:ro
+      - go-cache:/gocache
+      - go-mod:/gomod
+    environment:
+      GOCACHE: /gocache
+      GOMODCACHE: /gomod
+      GOFLAGS: -buildvcs=false
+    command: go test -race -count=1 ./...
+
+volumes:
+  go-cache:
+  go-mod:

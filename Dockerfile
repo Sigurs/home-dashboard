@@ -1,0 +1,25 @@
+# Build stage: pinned Go toolchain (PLAN.md §3). Includes gcc, so -race
+# works in the test container too.
+FROM golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8 AS build
+WORKDIR /src
+
+# Copy the module file first so dependency downloads stay cached while
+# source changes. (No third-party dependencies yet; they arrive in phase 2.)
+COPY go.mod ./
+RUN go mod download
+
+COPY . .
+
+# Static binary: CGO_ENABLED=0, -trimpath for reproducible paths,
+# -s -w to drop debug info. Version injection (-ldflags -X …about.Version)
+# arrives with the about page in phase 8.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/dashboard ./cmd/dashboard
+
+# Runtime stage: digest pinned at first pull (recorded in NOTES.md).
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS dashboard
+COPY --from=build /out/dashboard /dashboard
+USER 65532
+EXPOSE 8080
+ENTRYPOINT ["/dashboard"]
+
+# A `mockapi` target (same base, different binary) is added in phase 6.
