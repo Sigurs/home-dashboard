@@ -10,8 +10,24 @@ This plan is for an autonomous coding agent working without supervision. Follow 
 - **Stuck.** If the same error comes back three times, or a phase can't pass its check, record what you tried in `NOTES.md` under "Blocked". Then move on to the next phase that doesn't depend on it.
 - **Secrets.** Never read `.env*`, keys or credential files. Commit `.env.example` only. The compose setup for local testing uses dummy credentials written inline in `compose.yaml`, which is fine because they protect nothing.
 - **Times of day.** Keep times of day and timestamps out of committed files and commit messages. This includes fixtures: write fixture dates as dates or as offsets relative to the fixture's start. Dates are fine.
-- **Git.** Run `git init` in phase 1, on the branch `main`. **The owner asked for one commit per phase:** commit only after the phase's check passes. Use messages like `phase 3: status checks`. **Don't add a `Co-Authored-By` line or any other attribution trailer** (the owner's request).
+- **Git.** The repository already exists, on branch **`master`**. Use it; don't run `git init` and don't rename the branch. **The owner asked for one commit per phase:** commit only after the phase's check passes and its OpenSpec change is archived. Each commit includes that phase's `openspec/` changes. Use messages like `phase 3: status checks`. **Don't add a `Co-Authored-By` line or any other attribution trailer** (the owner's request).
   If a phase ends up blocked, commit what works, start the message with `phase N (incomplete): …`, and record the details in `NOTES.md`. **Never push, and never add a remote.**
+- **OpenSpec workflow (the owner's request).** OpenSpec is already set up for Claude Code and opencode: `openspec/`, `.agents/skills/` and `.claude/skills/`. Don't run `openspec init` again. Every phase in §11 is one OpenSpec change, and goes through three skills in order:
+  1. `openspec-propose`: turn the phase's row in §11, plus the parts of §5–§10 it touches, into a proposal, specs, a design and a task list. This PLAN is the source of truth. Put the phase's Check into the tasks as the acceptance criteria.
+  2. `openspec-apply-change`: implement the tasks and tick them off.
+  3. `openspec-archive-change`: archive the change, merging its delta specs into `openspec/specs/`.
+
+  The owner gives these standing answers for the whole run:
+  - Once a proposal is complete, go straight on to apply it. This plan is the request to build, so don't wait for a new message.
+  - Once its tasks and the phase check pass, archive it.
+  - Where a skill would stop to ask a question, take the default in this plan, record the decision in `NOTES.md`, and continue.
+  - Never archive a change that has unfinished tasks. Leave it active and treat the phase as blocked.
+- **Subagents.** You are the orchestrator. Keep your own context small, because the run is long.
+  - **One subagent per phase.** Give a fresh general-purpose subagent the propose → apply steps for one phase. Tell it to read `PLAN.md`, `NOTES.md` and `openspec/specs/` itself, and to report back briefly: what it built, the test results, and any decisions or blockers.
+  - **Check it yourself.** When a subagent finishes, run the phase check yourself, then archive and commit.
+  - **Review with a separate subagent.** Before archiving, have a separate read-only subagent check the phase's diff against its specs and §0. Fix anything real that it finds.
+  - **No parallel builds.** Don't run two phases' subagents at the same time; they share files. Read-only research can run in parallel, for example checking the MikroTik REST field names in phase 6.
+  - **Subagents follow §0 too.** Subagents never commit. You do.
 - **Code style.** Write plain, idiomatic Go and favour the standard library. The owner mainly writes Python, so add a short comment wherever a Go idiom won't be obvious (goroutines with `context`, `go:embed`, struct tags). Don't add abstractions with only one use.
 - **End of run.** Finish with `NOTES.md`. It should cover what was done, the decisions you made, deviations from this plan, anything blocked or proposed, and what the owner must check by hand (for example the visual look, or the real router).
 
@@ -349,9 +365,11 @@ The `smoke` checks:
 
 ## 11. Phases
 
+Each row is one OpenSpec change (§0), named `phase-NN-<slug>`: `phase-01-scaffold`, `phase-02-config-store`, `phase-03-links`, `phase-04-checks`, `phase-05-electricity`, `phase-06-mikrotik`, `phase-07-charts`, `phase-08-about`, `phase-09-hardening`.
+
 | # | Phase | Check |
 |---|---|---|
-| 1 | `git init`. Write the scaffold: `go.mod` (module `github.com/sigurs/home-dashboard`), `VERSION`, Dockerfile, compose, `build.sh`, `.gitignore` (`.env`, `internal/about/licenses.json`), `/healthz`, an empty page with the theme | `./build.sh lint test image` pass. Image under 30 MB. `./build.sh up` then `curl localhost:8080/healthz` returns 200 |
+| 1 | Write the scaffold: `go.mod` (module `github.com/sigurs/home-dashboard`), `VERSION`, Dockerfile, compose, `build.sh`, `.gitignore` (`.env`, `internal/about/licenses.json`), `/healthz`, an empty page with the theme | `./build.sh lint test image` pass. Image under 30 MB. `./build.sh up` then `curl localhost:8080/healthz` returns 200 |
 | 2 | Config loading and validation. Store, migrations, retention job | Table tests for config. The integration test migrates a fresh DB, then migrates again with no change |
 | 3 | Short links, bookmarks, edit mode, reorder, export/import, search, first-run seeding | `httptest` tests: CRUD, reorder across groups, rejected `javascript:` URL, cross-origin 403, export→import round trip |
 | 4 | Status checks and panel | Tests against an `httptest` server (200, 500, slow), an expiring TLS certificate from `httptest.NewTLSServer`, a TCP listener, a fake SSH banner listener, a closed port |
