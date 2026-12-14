@@ -21,7 +21,9 @@ mikrotik:
   # (ca_file wins when both are set — recorded in NOTES.md, phase 6).
   insecure_skip_verify: true
   # Adjust to your router if the WAN interface or wifi source differs.
-  wan_interface: "ether1"
+  # The owner's router carries the WAN on a VLAN interface named "wan"
+  # (the public address lives there); ether1 exists but has no address.
+  wan_interface: "wan"
   wifi_source: "wifi"        # wifi | wireless | capsman
   poll_interval: "10s"
 electricity:

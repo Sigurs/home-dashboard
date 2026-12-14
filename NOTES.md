@@ -911,6 +911,17 @@ with their real MikroTik and SearXNG.
     and the router panels degrade as expected when the dummy router URL is
     unreachable; then it was stopped and the test volume removed so the
     owner starts from a clean database.
+  - **Real-router run (owner's env, values never printed):** the first run
+    showed "no address on interface ether1" — the example default
+    `wan_interface: ether1` does not exist on the owner's router as an
+    addressed interface. Probing the router's REST API (read-only GETs,
+    credentials only in the shell) showed the public address lives on a
+    VLAN interface named `wan`, so `config.deploy.yaml` now sets
+    `wan_interface: "wan"`. After a restart the internet panel shows real
+    rx/tx rates and the public IP, wifi/health/devices tiles populate.
+  - **Trailing slash:** the owner's `MIKROTIK_URL` ends with `/`. Harmless
+    for the app (`NewClient` trims it, client.go), but raw curl calls
+    against the REST API need the slash stripped or they 404.
 
 ## Proposed
 
