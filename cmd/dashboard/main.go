@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/web"
 )
@@ -79,13 +80,23 @@ func run(configPath string) {
 		os.Exit(1)
 	}
 
+	// First run: fill the link tables with examples so the page is not
+	// blank (§6). A no-op once the tables have any rows.
+	if err := store.SeedIfEmpty(ctx, pool); err != nil {
+		slog.Error("seeding", "err", err)
+		os.Exit(1)
+	}
+
 	// The retention job shares the shutdown context: cancelling ctx on
 	// SIGTERM stops it (PLAN.md §5).
 	store.StartRetention(ctx, pool)
 
+	mux := web.NewMux(pool)
+	links.Register(mux, pool)
+
 	srv := &http.Server{
 		Addr:    cfg.Listen,
-		Handler: web.LogRequests(web.NewMux(pool)),
+		Handler: web.LogRequests(web.SecurityHeaders(mux)),
 	}
 
 	go func() {

@@ -60,3 +60,266 @@ h3 {
 .number {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+/* --- top bar (PLAN.md §7) ------------------------------------------------ */
+
+.topbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1rem;
+	justify-content: space-between;
+	background: var(--bg-dark);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.5rem 1rem;
+	margin-bottom: 1.5rem;
+}
+
+.topbar nav {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.chip {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	padding: 0.25rem 0.75rem;
+}
+
+.chip:hover,
+.bookmark:hover {
+	background: var(--bg-hl);
+}
+
+.topbar-right {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+#search {
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 0.35rem 0.6rem;
+	min-width: 12rem;
+}
+
+.icon-btn {
+	cursor: pointer;
+	user-select: none;
+	font-size: 1.1rem;
+}
+
+.icon-btn.muted {
+	cursor: default;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.drag-handle {
+	cursor: grab;
+	color: var(--comment);
+}
+
+.item-edit {
+	display: inline-block;
+}
+
+.item-edit summary {
+	cursor: pointer;
+	list-style: none;
+}
+
+.item-edit form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 0.5rem;
+	margin-top: 0.3rem;
+	min-width: 14rem;
+}
+
+.item-edit input,
+.add-new input,
+.add-group input {
+	background: var(--bg-dark);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 0.25rem 0.4rem;
+}
+
+/* --- bookmarks grid (§7: groups as columns, one column under 800 px) ---- */
+
+.groups-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+	gap: 1rem;
+	align-items: start;
+}
+
+.group .panel,
+section.panel.group {
+	max-width: none;
+}
+
+.group h2 {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	font-size: 1.1rem;
+	margin-top: 0;
+}
+
+.group-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.bookmarks {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.bookmark {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	border-radius: 6px;
+	padding: 0.3rem 0.4rem;
+}
+
+.bookmark .description {
+	margin: 0.1rem 0 0;
+	font-size: 0.85rem;
+}
+
+.bookmark-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin-left: auto;
+}
+
+.add-new form,
+.add-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	margin-top: 0.5rem;
+}
+
+.add-group {
+	max-width: 20rem;
+}
+
+.data-management {
+	margin-top: 1.5rem;
+}
+
+.data-management textarea {
+	width: 100%;
+	background: var(--bg-dark);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.placeholder {
+	margin-top: 2rem;
+}
+
+.error {
+	background: var(--bg-dark);
+	border: 1px solid var(--red);
+	border-radius: 8px;
+	color: var(--red);
+	padding: 0.5rem 1rem;
+}
+
+/* Icons: fixed square; the fallback badge (app.js) uses the same box. */
+.icon {
+	width: 1.1rem;
+	height: 1.1rem;
+	flex-shrink: 0;
+}
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.1rem;
+	height: 1.1rem;
+	flex-shrink: 0;
+	border-radius: 4px;
+	font-size: 0.75rem;
+	font-weight: 700;
+	color: var(--bg-dark);
+}
+
+.badge-blue { background: var(--blue); }
+.badge-cyan { background: var(--cyan); }
+.badge-green { background: var(--green); }
+.badge-yellow { background: var(--yellow); }
+.badge-orange { background: var(--orange); }
+.badge-red { background: var(--red); }
+.badge-magenta { background: var(--magenta); }
+.badge-teal { background: var(--teal); }
+
+@media (max-width: 800px) {
+	.groups-grid {
+		grid-template-columns: 1fr;
+	}
+
+	body {
+		padding: 1rem;
+	}
+}
+/* Edit mode: controls stay in the DOM but hidden until the toggle is on.
+ * The checkbox drives this without JS (:has); body.editing is the JS hook.
+ * These rules live at the end of the file so they beat the component rules
+ * above at equal specificity. `display: revert` restores each element's
+ * user-agent default (li → list-item, form → block, span → inline). */
+.edit-only {
+	display: none;
+}
+
+body:has(#edit-toggle:checked) .edit-only,
+body.editing .edit-only {
+	display: revert;
+}

@@ -1,12 +1,11 @@
-// Package web holds the HTTP server: routes, templates and render helpers.
+// Package web holds the HTTP server: routes, middleware and static serving.
+// The index page lives in internal/links now (it needs database data).
 package web
 
 import (
-	"bytes"
 	"context"
 	"io/fs"
 	"net/http"
-	"text/template"
 
 	"github.com/sigurs/home-dashboard/web"
 )
@@ -18,21 +17,24 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// indexTmpl is parsed once at startup; template.Must panics on a broken
-// template, which is what we want for a template that is part of the code.
-var indexTmpl = template.Must(template.ParseFS(web.FS, "templates/index.html"))
+// SecurityHeaders sets the §6 cross-cutting security headers on every
+// response. The CSP allows images from anywhere (favicons of arbitrary link
+// targets) plus data: URIs, but scripts, styles and everything else only
+// from this origin — which is why SortableJS is vendored under /static/
+// instead of loaded from a CDN.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; img-src * data:; style-src 'self'; script-src 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
 
-// indexHTML is rendered once: the page is static in this phase, so there is
-// no reason to run the template again per request.
-var indexHTML = func() []byte {
-	var buf bytes.Buffer
-	if err := indexTmpl.Execute(&buf, nil); err != nil {
-		panic("index template: " + err.Error())
-	}
-	return buf.Bytes()
-}()
-
-// NewMux builds the dashboard's router.
+// NewMux builds the dashboard's router: health, static files and (registered
+// by internal/links) the page and its routes.
 //
 // Go 1.22+ http.ServeMux patterns encode the method in the pattern string,
 // e.g. "GET /healthz" only matches GET requests.
@@ -47,12 +49,6 @@ func NewMux(pinger Pinger) *http.ServeMux {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-	})
-
-	// "GET /{$}" matches exactly "/", not every path.
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(indexHTML)
 	})
 
 	// fs.Sub narrows the embedded FS to static/, so URLs map to files.

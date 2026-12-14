@@ -1,0 +1,192 @@
+# Spec Delta
+
+## Purpose
+
+The short links and bookmarks feature: the editable top bar of quick links and
+the bookmark groups on the dashboard page, including validation, reordering,
+icon fallback, export/import, first-run seeding and client-side search.
+
+## ADDED Requirements
+
+### Requirement: Link entry validation
+
+The server SHALL accept a short link, bookmark or bookmark group only when its
+URL parses as an absolute `http` or `https` URL and its title is 1–100
+characters long. Any other URL scheme (for example `javascript:` or `data:`)
+or an out-of-range title SHALL be rejected with a clear error, and no row SHALL
+be written. Rejection applies to both form submissions and JSON API requests.
+
+#### Scenario: non-http URL is rejected
+
+- **WHEN** a client submits a short link or bookmark with URL
+  `javascript:alert(1)`
+- **THEN** the server rejects it with an error naming the problem
+- **AND** no row is created
+
+#### Scenario: empty or over-long title is rejected
+
+- **WHEN** a client submits an entry with a title of 0 characters or more than
+  100 characters
+- **THEN** the server rejects it with an error and writes no row
+
+#### Scenario: valid entry is stored
+
+- **WHEN** a client submits an entry with an `https` URL and a 1–100 character
+  title
+- **THEN** the entry is stored and the client is redirected
+
+### Requirement: Link entry CRUD
+
+The server SHALL support creating, updating and deleting short links, bookmark
+groups and bookmarks. Editing SHALL use plain HTML forms: the browser POSTs a
+form and receives a redirect (POST-then-redirect), so the page works with
+JavaScript disabled. Deletion SHALL require confirmation before the request is
+sent (a confirm dialog); with JavaScript disabled the delete form still works.
+
+#### Scenario: create, update and delete a short link
+
+- **WHEN** a client creates a short link, updates it, and deletes it through
+  the forms
+- **THEN** each change is persisted and each response is a redirect to the
+  index page
+
+#### Scenario: deleting a group removes its bookmarks
+
+- **WHEN** a bookmark group that contains bookmarks is deleted
+- **THEN** the group and all of its bookmarks are gone
+
+### Requirement: Reordering
+
+The server SHALL provide `POST /api/shortlinks/order`,
+`POST /api/groups/order` and `POST /api/bookmarks/order`, each accepting JSON
+`{"ids":[…]}` giving the new order; the bookmark endpoint also accepts
+`group_id` so a bookmark can be moved to another group. Each request SHALL
+rewrite the `position` values in a single transaction.
+
+#### Scenario: reorder within a group
+
+- **WHEN** `POST /api/bookmarks/order` is sent with an ordered list of ids all
+  belonging to one group
+- **THEN** the bookmarks' positions match the order of `ids`, starting at 0
+
+#### Scenario: move a bookmark across groups
+
+- **WHEN** `POST /api/bookmarks/order` is sent with ids from another group and
+  a target `group_id`
+- **THEN** those bookmarks belong to the target group and their positions
+  match the order of `ids`
+
+#### Scenario: reordering is atomic
+
+- **WHEN** a reorder request fails validation (unknown id)
+- **THEN** no position is changed
+
+### Requirement: Icon fallback
+
+When an entry's `icon_url` is empty, the page SHALL reference
+`<origin>/favicon.ico` of the entry's URL as its icon. When an icon image
+fails to load, the page SHALL show a coloured first-letter badge instead,
+switched in by a capture-phase `error` listener in `app.js` (inline `onerror`
+handlers are blocked by the Content-Security-Policy).
+
+#### Scenario: missing icon_url uses the origin favicon
+
+- **WHEN** a short link with URL `https://example.com/app` and an empty
+  `icon_url` is rendered
+- **THEN** its icon `src` is `https://example.com/favicon.ico`
+
+#### Scenario: broken icon becomes a letter badge
+
+- **WHEN** an icon image fails to load in the browser
+- **THEN** the client replaces it with a coloured badge showing the entry
+  title's first letter
+
+### Requirement: Export and import
+
+The server SHALL serve `GET /api/export` returning JSON
+`{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}]}`. It SHALL accept
+`POST /api/import` with the same JSON shape and replace ALL short links,
+groups and bookmarks with the imported data in a single transaction. The UI
+SHALL ask for confirmation before importing.
+
+#### Scenario: export then import round trip
+
+- **WHEN** a client exports the current data and imports it back into a
+  replaced (empty or different) database
+- **THEN** the exported and re-exported data are identical
+
+#### Scenario: invalid import is rejected atomically
+
+- **WHEN** `POST /api/import` receives JSON containing an entry that fails
+  validation
+- **THEN** the import fails with an error and the previous data is untouched
+
+### Requirement: First-run seeding
+
+When the short link and bookmark tables are empty, the server SHALL seed
+example short links (ArgoCD, Notes, Chat) and one example bookmark group with
+a few example bookmarks, so the page is never blank. Seeding SHALL NOT touch
+non-empty tables.
+
+#### Scenario: empty database gets examples
+
+- **WHEN** the server starts (or the seed runs) against empty link tables
+- **THEN** the three example short links and the example group with its
+  bookmarks exist
+
+#### Scenario: non-empty database is left alone
+
+- **WHEN** the seed runs against tables that already contain rows
+- **THEN** no rows are added or changed
+
+### Requirement: Cross-site write protection
+
+Every route that changes data SHALL be wrapped in the Go standard library's
+`http.CrossOriginProtection`. A state-changing request from a different origin
+SHALL be rejected with HTTP 403.
+
+#### Scenario: cross-origin POST is forbidden
+
+- **WHEN** a client sends a data-changing POST with an `Origin` header from
+  another site
+- **THEN** the response status is 403 and no data changes
+
+#### Scenario: same-origin POST works
+
+- **WHEN** a client sends the same POST with a same-origin `Origin` header
+- **THEN** the request is processed normally
+
+### Requirement: Top bar and edit mode
+
+The page SHALL render a top bar (PLAN.md §7) containing the short links, an
+add control, a search box, an edit-mode toggle (pencil icon) and an about
+placeholder. The edit-mode toggle SHALL show and hide the add/edit/delete
+controls and drag handles. Reordering by drag-and-drop SHALL use the vendored
+SortableJS. Creating, editing and deleting entries SHALL work without
+JavaScript (plain form posts); search filtering and drag-and-drop require
+JavaScript.
+
+#### Scenario: edit toggle reveals controls
+
+- **WHEN** the user turns on edit mode
+- **THEN** the add/edit/delete controls and drag handles become visible
+- **AND** with JavaScript disabled the form-based editing still works
+
+### Requirement: Search
+
+The search box SHALL be focusable with the "/" key. Typing SHALL filter the
+visible bookmarks and short links. Enter SHALL open the first matching entry
+or, when nothing matches, a web search using the search URL template
+`https://www.google.com/search?q=`.
+
+#### Scenario: "/" focuses search and filters
+
+- **WHEN** the user presses "/" and types into the focused search box
+- **THEN** only entries whose title or URL match remain visible
+
+#### Scenario: Enter opens the first match
+
+- **WHEN** the search box has at least one visible match and the user presses
+  Enter
+- **THEN** the first match is opened; with no match, the web search URL is
+  opened instead

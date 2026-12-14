@@ -65,13 +65,32 @@ func TestLogging(t *testing.T) {
 	}
 }
 
-func TestIndex(t *testing.T) {
+func TestIndexMovedToLinks(t *testing.T) {
+	// The index page now lives in internal/links (it needs database data);
+	// web.NewMux must NOT serve it, so "/" 404s here.
 	rec := get(t, "/")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / = %d, want %d", rec.Code, http.StatusOK)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("GET / = %d, want 404 from web.NewMux", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), `/static/app.css`) {
-		t.Error("index page does not link /static/app.css")
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	rec := httptest.NewRecorder()
+	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+
+	headers := rec.Header()
+	if got := headers.Get("Content-Security-Policy"); got !=
+		"default-src 'self'; img-src * data:; style-src 'self'; script-src 'self'" {
+		t.Errorf("CSP = %q", got)
+	}
+	if got := headers.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q", got)
+	}
+	if got := headers.Get("Referrer-Policy"); got != "no-referrer" {
+		t.Errorf("Referrer-Policy = %q", got)
 	}
 }
 

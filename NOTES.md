@@ -18,6 +18,13 @@ change and commits. This file records decisions, deviations, proposals and block
   30 MB), `up` with `db` healthy + compose healthcheck passing + `curl /healthz`
   → 200 + `down`. OpenSpec change `phase-02-config-store` ready for review and
   archive.
+- 2026-12-14: Phase 3 (links, bookmarks, edit mode, reorder, export/import,
+  search, seeding, security headers) implemented and its check passed:
+  `build.sh lint`, `test` (CRUD, reorder within/across groups, `javascript:`
+  rejection, cross-origin 403/same-origin OK, export→import round trip,
+  seeding, index render), `image` (17 MiB, under 30 MB), `up` +
+  `curl /` → 200 with seeded titles + cross-origin POST → 403 over HTTP +
+  `down`. OpenSpec change `phase-03-links` ready for review and archive.
 
 ## Decisions
 
@@ -124,6 +131,87 @@ change and commits. This file records decisions, deviations, proposals and block
   … gofmt -w .`), the same mechanism `tidy` uses; `build.sh` itself gained no
   new read-write subcommand. Several new files were missing trailing
   newlines, which `gofmt -l` rejects.
+
+### Phase 3 (links and bookmarks)
+
+- **SortableJS vendored, not a Go module.** Source:
+  `https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js` and
+  `https://raw.githubusercontent.com/SortableJS/Sortable/1.15.7/LICENSE`,
+  saved as `web/static/vendor/sortable/sortable.min.js` + `LICENSE`. The
+  version banner (`Sortable 1.15.7 - MIT`) is verified by a test
+  (`TestVendoredSortableServed`). Vendoring is required anyway: the CSP is
+  `script-src 'self'`, so a CDN would be blocked.
+- **No `Store` interface (refines the design draft).** The links handlers
+  take `*pgxpool.Pool` directly, like the rest of `internal/store`'s callers;
+  the handler tests run against the real DB the compose test profile provides
+  (the phase-2 throwaway-database pattern), so an interface would add
+  boilerplate with no second implementation. Recorded in the change's
+  design.md.
+- **Store function names:** `ListBookmarkGroups`/`CreateBookmarkGroup`/…
+  rather than the tasks.md shorthand `ListGroups`/`CreateGroup`/…, because
+  `Group` alone is ambiguous next to `ShortLink` and the table is
+  `bookmark_groups`.
+- **Seed URLs (placeholders, §6):** short links ArgoCD
+  `https://argo.example.com`, Notes `https://notes.example.com`, Chat
+  `https://chat.example.com`; group "Examples" with Go `https://go.dev`,
+  PostgreSQL `https://www.postgresql.org`, MDN
+  `https://developer.mozilla.org`. `SeedIfEmpty` runs after `Migrate` and is
+  a no-op once any of the three tables has rows.
+- **Search fallback** (Enter with no local match):
+  `https://www.google.com/search?q=` (PLAN.md allows choosing; recorded here
+  per the open-choices note). "/" focuses the search box outside text fields.
+- **About placeholder:** a disabled `<span class="icon-btn muted"
+  aria-disabled>` with a tooltip; the real about page arrives in phase 8.
+- **Delete/import confirmation:** `form[data-confirm]` + one delegated
+  `window.confirm` listener in app.js. Inline `onsubmit` attributes would be
+  blocked by the CSP (`script-src 'self'`).
+- **Edit mode without JS:** a hidden checkbox drives CSS
+  `body:has(#edit-toggle:checked) .edit-only { display: revert }`, so all
+  add/edit/delete forms work with JavaScript off; app.js also toggles
+  `body.editing` (Sortable hook). The rules live at the end of app.css so
+  they win over the component `display` rules at equal specificity.
+- **Icons (§6):** template func `faviconURL` falls back to
+  `<scheme>://<host>/favicon.ico`; app.js's capture-phase `error` listener
+  replaces still-failing `<img>`s with a first-letter badge coloured by
+  `title.codePointAt(0) % 8` from theme variables (no colour literals outside
+  `:root`, TestTheme still green).
+- **app.js budget:** enforced by `TestAppJSSizeBudget` reading the embedded
+  file (≤ 150 lines; currently 134).
+- **Import accepts both shapes:** a raw JSON body (API/curl) answers with
+  JSON, a form field `json` (the no-JS textarea) answers with the 303 PRG
+  redirect. Every entry is validated before the replacing transaction, so an
+  invalid import leaves the old data untouched (tested).
+- **Cross-origin protection:** `http.CrossOriginProtection` (stdlib since Go
+  1.25; verified in the pinned image, `net/http/csrf.go`) wraps every
+  mutating route; `GET /api/export` stays unprotected (safe method).
+  Verified end-to-end: cross-origin POST → 403, same-origin and
+  header-less (curl) POSTs work.
+- **Index moved to `internal/links`** (it needs DB data); `web.NewMux` keeps
+  `/healthz` + `/static/` and gained `SecurityHeaders`
+  (CSP `default-src 'self'; img-src * data:; style-src 'self';
+  script-src 'self'`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`).
+- **Vendored file renamed** `Sortable.min.js` → `sortable.min.js`: the
+  template and tests reference the lowercase name and Linux is
+  case-sensitive.
+- **Top bar `[+]`** (§7): a `<label for="edit-toggle">` that turns on edit
+  mode and reveals the add form. A label works without JavaScript (the
+  checkbox drives CSS `:has`), so it degrades like the rest of the page.
+- **Review fixes (orchestrator, before archive):**
+  - Reorder and form handlers no longer leak database internals: only
+    `ErrInvalidEntry` messages reach the client (400 / page banner); any
+    other error is logged with `slog` and answered as a generic
+    "internal error" / "database error". The store's unknown-id reorder
+    error now wraps `ErrInvalidEntry` so it stays a 4xx (client's fault).
+  - Import now trims titles/urls/descriptions/icon urls before inserting,
+    matching the form path (an imported `" ArgoCD "` no longer stays padded).
+  - The no-JS form import path is capped with `http.MaxBytesReader` at the
+    same 4 MB as the raw-JSON path.
+  - OpenSpec artifacts corrected to match the implementation (delete-confirm
+    is a delegated `form[data-confirm]` listener, not an inline `onsubmit`;
+    the icon badge uses `codePointAt(0) % 8` over eight classes, not
+    `hashCode % 4` over four; task 3.1 no longer claims a `Store`
+    interface).
 
 ## Proposed
 
