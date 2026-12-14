@@ -27,26 +27,28 @@ phase-1 static 200 is replaced by the database-ping gate from PLAN.md §6.)
 
 The server SHALL serve `GET /` and return an HTML page with HTTP 200, rendered
 from the embedded template with the data from the database: the short-link top
-bar (with add control, search box, edit-mode toggle and about placeholder),
-the summary tiles row (electricity price, WAN rates, checks up/total, wifi and
-new-device counts), the bookmark groups with their bookmarks, the
-server-rendered status checks panel (one row per configured check: status
-dot, name, last latency, 24 h uptime % and a latency sparkline of the check's
-recent results; grouped by the check's optional `group` field), the
-server-rendered electricity panel (current price with its classification
-label, today's average/min/max, the today+tomorrow SVG price chart and the
-cheapest windows; "no data" or a degradation message when no prices are
-stored or the panel's queries fail), and the four server-rendered MikroTik
-panels (Internet rates + public IP + the 24 h WAN area SVG chart, wifi
-clients table, router health, new devices with acknowledge buttons; "router
-unreachable" with the last error when the poller cannot reach the router, and
-a degradation message when the panels' database queries fail). The WAN area
-chart renders an empty-state message when fewer than two `wan_samples` rows
-exist in the last 24 h. Editing controls SHALL be plain HTML forms so that
-creating, editing and deleting entries works with JavaScript disabled; search
-filtering, drag-and-drop reordering and live fragment refresh require
-JavaScript. The acknowledge buttons are plain form POSTs, so acknowledging a
-device also works without JavaScript.
+bar (with add control, search box, edit-mode toggle and an about link — the
+ⓘ icon at the right end pointing at `/about`), the summary tiles row
+(electricity price, WAN rates, checks up/total, wifi and new-device counts),
+the bookmark groups with their bookmarks, the server-rendered status checks
+panel (one row per configured check: status dot, name, last latency, 24 h
+uptime % and a latency sparkline of the check's recent results; grouped by the
+check's optional `group` field), the server-rendered electricity panel
+(current price with its classification label, today's average/min/max, the
+today+tomorrow SVG price chart and the cheapest windows; "no data" or a
+degradation message when no prices are stored or the panel's queries fail),
+and the four server-rendered MikroTik panels (Internet rates + public IP +
+the 24 h WAN area SVG chart, wifi clients table, router health, new devices
+with acknowledge buttons; "router unreachable" with the last error when the
+poller cannot reach the router, and a degradation message when the panels'
+database queries fail). The WAN area chart renders an empty-state message when
+fewer than two `wan_samples` rows exist in the last 24 h. Editing controls
+SHALL be plain HTML forms so that creating, editing and deleting entries works
+with JavaScript disabled; search filtering, drag-and-drop reordering and live
+fragment refresh require JavaScript. The acknowledge buttons are plain form
+POSTs, so acknowledging a device also works without JavaScript. The about
+link is a plain anchor, so reaching the about page works without JavaScript
+too.
 
 #### Scenario: index page is served
 
@@ -54,6 +56,13 @@ device also works without JavaScript.
 - **THEN** the response status is 200
 - **AND** the body is an HTML document that links the stylesheet and contains
   the seeded short-link titles
+
+#### Scenario: top bar links to the about page
+
+- **WHEN** the index page is rendered
+- **THEN** the top bar's right end contains an anchor linking to `/about`
+  (the ⓘ icon), replacing the phase-3 disabled placeholder
+- **AND** the link needs no JavaScript to work
 
 #### Scenario: status checks panel is present
 

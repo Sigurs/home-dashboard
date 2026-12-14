@@ -581,6 +581,64 @@ section.panel.group {
 		padding: 1rem;
 	}
 }
+/* --- about page (§9): version + expandable license list -------------------- */
+
+.about-page .version {
+	color: var(--fg-dim);
+	margin: 0;
+}
+
+/* The top bar's ⓘ is now a real link; keep it looking like the other
+   icon buttons (which are labels/spans inheriting the body colour). */
+a.icon-btn {
+	color: var(--fg);
+	text-decoration: none;
+}
+
+.license-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.license {
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 0.4rem 0.6rem;
+}
+
+.license summary {
+	cursor: pointer;
+	list-style: none;
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.license-module {
+	font-weight: 600;
+}
+
+.license-version,
+.license-name {
+	font-size: 0.85rem;
+}
+
+.license-text {
+	background: var(--bg-dark);
+	border-radius: 6px;
+	padding: 0.5rem;
+	margin: 0.5rem 0 0;
+	font-size: 0.8rem;
+	white-space: pre-wrap;
+	overflow-x: auto;
+}
+
 /* Edit mode: controls stay in the DOM but hidden until the toggle is on.
  * The checkbox drives this without JS (:has); body.editing is the JS hook.
  * These rules live at the end of the file so they beat the component rules

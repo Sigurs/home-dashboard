@@ -687,10 +687,15 @@ func TestIndexPage(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{"/static/app.css", "ArgoCD", "Notes", "Chat", "Examples",
-		"/static/vendor/sortable/sortable.min.js", "/static/app.js", `id="search"`, "edit-toggle"} {
+		"/static/vendor/sortable/sortable.min.js", "/static/app.js", `id="search"`, "edit-toggle",
+		`href="/about"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index page does not contain %q", want)
 		}
+	}
+	// The phase-3 about placeholder is gone (PLAN.md §9).
+	if strings.Contains(body, "arrives in phase 8") {
+		t.Error("index page still carries the about placeholder")
 	}
 	// Icons fall back to the origin favicon when icon_url is empty (§6).
 	if !strings.Contains(body, "https://argo.example.com/favicon.ico") {

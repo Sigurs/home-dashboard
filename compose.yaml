@@ -84,7 +84,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: go test -race -count=1 ./...
+    # go generate writes the gitignored internal/about/licenses.json the
+    # about package embeds (PLAN.md §9/§10); /src is read-only, so the
+    # copy is generated and tested in a writable /tmp/src.
+    command: bash -c 'cp -a /src /tmp/src && cd /tmp/src && go generate ./... && go test -race -count=1 ./...'
 
 volumes:
   go-cache:

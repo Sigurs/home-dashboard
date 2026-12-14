@@ -10,11 +10,17 @@ RUN go mod download
 
 COPY . .
 
+# Generate the license list the about package embeds (PLAN.md §9). The
+# file is gitignored: every build path (image, test, lint) runs go
+# generate before compiling.
+RUN go generate ./...
+
 # Static binary: CGO_ENABLED=0, -trimpath for reproducible paths,
-# -s -w to drop debug info. Version injection (-ldflags -X …about.Version)
-# arrives with the about page in phase 8.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/dashboard ./cmd/dashboard
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/mockapi ./cmd/mockapi
+# -s -w to drop debug info. -X injects the VERSION file's content as
+# about.Version (§9); the mockapi binary does not link internal/about,
+# so the flag is a no-op there.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)" -o /out/dashboard ./cmd/dashboard
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)" -o /out/mockapi ./cmd/mockapi
 
 # Runtime stage: digest pinned at first pull (recorded in NOTES.md).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS dashboard

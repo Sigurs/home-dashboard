@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sigurs/home-dashboard/internal/about"
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
@@ -108,6 +109,8 @@ func run(configPath string) {
 
 	mux := web.NewMux(pool)
 	links.Register(mux, pool, cfg, poller)
+	// The about page needs neither the database nor the config (§9).
+	about.Register(mux)
 
 	srv := &http.Server{
 		Addr:    cfg.Listen,

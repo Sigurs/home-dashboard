@@ -49,6 +49,13 @@ cmd_lint() {
 			echo "$out" >&2
 			exit 1
 		fi
+		# go vet type-checks, so the licenses.json the about package
+		# embeds must exist: generate it in a writable copy (the mount
+		# stays read-only; tidy remains the only command writing to the
+		# project).
+		cp -a /src /tmp/src
+		cd /tmp/src
+		go generate ./...
 		go vet ./...
 	'
 }

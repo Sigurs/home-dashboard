@@ -59,8 +59,9 @@
 				data-websearch="{{.WebSearchURL}}">
 			<input type="checkbox" id="edit-toggle" class="visually-hidden">
 			<label for="edit-toggle" class="icon-btn" title="Edit mode">✎</label>
-			{{/* The real about page arrives in phase 8; placeholder for now. */}}
-			<span class="icon-btn muted" title="About — arrives in phase 8" aria-disabled="true">ⓘ</span>
+			{{/* The about page (PLAN.md §9): version + license list. A
+			     plain anchor, so it works without JavaScript. */}}
+			<a href="/about" class="icon-btn" title="About">ⓘ</a>
 		</div>
 	</header>
 

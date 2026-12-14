@@ -1,0 +1,48 @@
+{{/* The about page (PLAN.md §9): the app version and the third-party
+     license list. Expansion is pure <details>/<summary> — no JavaScript —
+     and html/template escapes every value (the license text is generated,
+     but not trusted input). Parsed on its own by internal/about; it also
+     joins the templates/*.html set internal/links parses (a new named
+     template, no conflict). */}}
+{{define "about"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>About — Home dashboard</title>
+	<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="about-page">
+	<header class="topbar">
+		<h1>Home dashboard</h1>
+		<p class="version">version <span class="number">{{.Version}}</span></p>
+	</header>
+
+	<main>
+		<section class="panel licenses" aria-label="Third-party licenses">
+			<h2>Licenses</h2>
+			{{if .Licenses}}
+			<ul class="license-list">
+				{{range .Licenses}}
+				<li>
+					<details class="license">
+						<summary>
+							<span class="license-module">{{.Module}}</span>
+							{{if .Version}}<span class="license-version number">{{.Version}}</span>{{end}}
+							<span class="license-name muted">{{if .LicenseName}}{{.LicenseName}}{{else}}no license file{{end}}</span>
+						</summary>
+						<pre class="license-text">{{if .Text}}{{.Text}}{{else}}This module ships no license file.{{end}}</pre>
+					</details>
+				</li>
+				{{end}}
+			</ul>
+			{{else}}
+			<p class="muted">licenses unavailable</p>
+			{{end}}
+			<p><a href="/">← Back to the dashboard</a></p>
+		</section>
+	</main>
+</body>
+</html>
+{{end}}

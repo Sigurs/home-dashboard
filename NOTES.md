@@ -98,6 +98,22 @@ change and commits. This file records decisions, deviations, proposals and block
   (685.97 → 685.85) and a check's latency changed (1 ms → 0 ms) between two
   fetches ~15 s / ~32 s apart. OpenSpec change `phase-07-charts` ready for
   review and archive.
+- 2026-12-14: Phase 8 (about page and license generation) implemented and its
+  check passed: `build.sh lint` (the writable-copy + `go generate` + `go vet`
+  pattern — vet now type-checks a tree with the generated licenses.json),
+  `test` (about page 200 with app name + version, the `dev`-fallback table,
+  template degradation "licenses unavailable", license-text escaping, the
+  generated list containing pgx + SortableJS + `<details>` — all without a
+  database, zero skips; genlicenses collect + determinism tests; the index
+  asserts `href="/about"` and the placeholder gone; app.js budget still green
+  at 149 lines), `image` (dashboard 18 MiB + mockapi 10 MiB, both under
+  30 MB; the build stage runs `go generate` and injects the version via
+  `-ldflags -X`), `up` → `/` 200 with the ⓘ top-bar link (placeholder text
+  gone), `/about` 200 showing **0.1.0** (proving the ldflags injection, not
+  the `dev` fallback) and listing `github.com/jackc/pgx/v5`, `SortableJS`
+  and the Go standard library — 10 `<details>` entries, the main module as
+  "no license file" — `/healthz` 200 → `down` clean. OpenSpec change
+  `phase-08-about` ready for review and archive.
 
 ## Decisions
 
@@ -662,6 +678,107 @@ change and commits. This file records decisions, deviations, proposals and block
     client list): wifi shows its known count, wan keeps "waiting for the
     first rate"; the never-polled zero-value panel shows "waiting for the
     first poll" on both. Tiles tests extended for both states.
+
+### Phase 8 (about page and license generation)
+
+- **licenses.json is embedded (`go:embed`), not read at runtime**
+  (recorded): §9 generates the file "before compiling" — it is a build
+  input. Consequence (verified on the pinned toolchain): compiling
+  `internal/about` REQUIRES the file (`pattern licenses.json: no matching
+  files found`), so every compile path generates first — the Dockerfile
+  (`RUN go generate ./...` before both builds), the compose test service
+  (copies `/src` to a writable `/tmp/src`, generates, tests there — §10's
+  pattern, finally introduced where the phase-1 note predicted) and
+  `build.sh lint` (`go vet` type-checks, so it runs against a generated
+  writable copy; the mount stays read-only and `tidy` remains the only
+  command writing to the project). `go generate ./...` itself works on a
+  bare checkout: package loading does not resolve embed patterns
+  (verified). A runtime read would need two different lookup rules (the
+  test binary's cwd is the package dir, the server's is `/`) or would have
+  to ship the file into the distroless image; the embed keeps the licenses
+  and the binary in lockstep.
+- **Generator bootstrap** (recorded, found during apply): `go list -deps`
+  loads `internal/about`, and resolving its embed pattern needs
+  `licenses.json` to exist — chicken-and-egg with the very file the tool
+  creates. Fix: `collect()` writes an empty `[]` placeholder when the file
+  is missing, then lists, then writes the real list (go list never reads
+  the content, only the file's existence).
+- **go list format string** (recorded): §9's `{{with .Module}}…{{end}}`
+  implemented as `{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}\n{{end}}`
+  (path/version/dir fields). Verified on go1.27.5: stdlib packages have no
+  `.Module` (the `{{with}}` guard skips them, matching the plan's elision),
+  the main module appears with an empty version and the repo `Dir`, every
+  dependency module appears once per package (deduped by path). The tool
+  finds the repo root via `go env GOMOD` — `go generate` executes the
+  directive's command from the package directory (`internal/about/`), not
+  the repo root.
+- **LICENSE discovery** (recorded): glob `{Dir}/LICENSE*`, first sorted
+  match wins (modules name the file LICENSE, LICENSE.txt, LICENSE.md, …;
+  verified: all seven dependency modules carry a plain `LICENSE`). The
+  main module has none → recorded with an empty name/text, the page shows
+  "no license file" (§11 row 8 wants every module of the binary listed,
+  and the main module is one).
+- **License-name heuristic** (recorded): first 20 lines — Apache License
+  ("Version 2.0" → Apache-2.0), GNU GPL, Mozilla Public License, MIT
+  ("MIT License" or "Permission is hereby granted, free of charge"), the
+  Go authors' BSD wording ("Redistribution and use in source and binary
+  forms" → BSD-3-Clause); fallback: first non-empty line capped at 80
+  chars. Covers every license in the current graph (verified against the
+  real files: pgx MIT, yaml/v4 Apache-2.0, x/ + stdlib BSD-3).
+- **Vendor name/version map** (recorded): `sortable` → `SortableJS`
+  1.15.7 (the §3 pin) — neither the directory name nor the LICENSE header
+  ("All contributors to Sortable") carries either, and parsing the
+  minified JS banner was rejected as fragile. Unknown vendor directories
+  fall back to the directory name with no version.
+- **Stdlib entry**: module "Go standard library", version
+  `runtime.Version()` (the tool runs on the toolchain that builds the
+  binary), name BSD-3-Clause, text from `$(go env GOROOT)/LICENSE`.
+- **Version fallback `dev`** (recorded): `var Version string` is §9's
+  exact `-ldflags -X` target; `displayVersion()` returns `dev` when empty
+  (plain `go run`/`go test` never runs ldflags). Both Dockerfile builds
+  inject `-X …internal/about.Version=$(cat VERSION)`; on the mockapi
+  binary (which does not link `internal/about`) the `-X` is ignored — the
+  task asked for both commands. The 0.1.0 proof is the phase check (the
+  running image's page), not a unit test.
+- **Handler location** (recorded): `internal/about.Register(mux)` adds
+  `GET /about`, mirroring `links.Register`; the page needs neither the
+  database nor the config, so the package has no TestMain skip and its
+  tests run under any `go test` (unlike `internal/links`, which skips
+  everything without `DATABASE_URL`).
+- **No-JS expansion**: pure `<details>/<summary>`; app.js untouched
+  (149 lines, `TestAppJSSizeBudget` green). The CSS additions use only
+  theme variables (`TestTheme` green); the top bar's ⓘ is now
+  `<a href="/about" class="icon-btn">` styled like the other icon buttons.
+- **Template**: `web/templates/about.html` (`{{define "about"}}`), parsed
+  on its own by `internal/about` (`ParseFS(web.FS,
+  "templates/about.html")`); it also joins the `templates/*.html` set
+  `internal/links` parses (a new named template, no conflict).
+  html/template escapes module names and license text (generated, but not
+  trusted input — a test asserts the escaping).
+- **Degradation**: an empty or malformed embedded licenses.json → the page
+  renders 200 with the version and "licenses unavailable". A MISSING file
+  is not reachable at runtime under the embed (it fails the compile, which
+  the generate-first wiring prevents); the degradation test drives the
+  template directly.
+- **`TestIndexPage`** now asserts `href="/about"` is present AND the
+  "arrives in phase 8" placeholder text is gone.
+- **README**: `scan`, `smoke` and `all` are noted as planned (recorded
+  choice: mention, don't omit); the MikroTik read-only-user section is
+  kept unchanged; setup documents both the local test stack (no secrets —
+  `config.compose.yaml` + mockapi) and the real deployment (secrets via
+  environment / gitignored `.env.local`, `-e NAME` pass-through to the
+  image).
+- **Review fixes (orchestrator, before archive; verdict NEEDS-FIXES,
+  doc-only):**
+  - README "Real deployment": the `podman run` example now passes
+    `--read-only --cap-drop=ALL --security-opt=no-new-privileges:true`, so
+    the "hardened for production use" sentence is actually true of the
+    copied command (those three are runtime flags, not image properties —
+    only distroless + non-root come from the image; the sentence now says
+    so).
+  - tasks.md 1.2 corrected to the real directive
+    (`go run github.com/sigurs/home-dashboard/tools/genlicenses`, absolute
+    path) — the archived record now matches `internal/about/generate.go`.
 
 ## Proposed
 
