@@ -4,3 +4,10 @@
 listen: ":8080"
 database_url: "postgres://postgres:dashboard@db:5432/postgres?sslmode=disable"
 timezone: "Europe/Helsinki"
+# Local checks (PLAN.md §6): the tcp check exercises the tcp checker against
+# the db service, the http check the http checker against this dashboard's
+# own /healthz. The mockapi arrives in phase 6, so nothing points at it yet;
+# these two are up, which keeps `./build.sh up` healthy.
+checks:
+  - {name: "Database", type: tcp, target: "db:5432", group: "local"}
+  - {name: "Dashboard health", type: http, target: "http://127.0.0.1:8080/healthz", expect_status: 200, group: "local"}

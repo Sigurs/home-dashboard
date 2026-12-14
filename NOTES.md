@@ -25,6 +25,15 @@ change and commits. This file records decisions, deviations, proposals and block
   seeding, index render), `image` (17 MiB, under 30 MB), `up` +
   `curl /` → 200 with seeded titles + cross-origin POST → 403 over HTTP +
   `down`. OpenSpec change `phase-03-links` ready for review and archive.
+- 2026-12-14: Phase 4 (status checks: HTTP/TCP/SSH checkers, scheduler,
+  status panel) implemented and its check passed: `build.sh lint`, `test`
+  (httptest 200/500/404 + expect_status + slow→yellow, no-redirect, TLS cert
+  expiry + skip-verify, pure 14-day classification with runtime offsets, TCP
+  up/down, SSH banner/garbage/closed, uptime % + grouping from fixture rows,
+  scheduler stops on cancel, index panel render), `image` (17 MiB, under
+  30 MB), `up` + `curl /` → 200 with the checks panel showing both local
+  checks up + `down`. OpenSpec change `phase-04-checks` ready for review and
+  archive.
 
 ## Decisions
 
@@ -212,6 +221,59 @@ change and commits. This file records decisions, deviations, proposals and block
     the icon badge uses `codePointAt(0) % 8` over eight classes, not
     `hashCode % 4` over four; task 3.1 no longer claims a `Store`
     interface).
+
+### Phase 4 (status checks)
+
+- **Slow threshold is a constant** (`checks.SlowThreshold = 1000 ms`), not a
+  config key: §6 fixes the default and the config spec requires
+  `config.example.yaml` to stay the exact §9 example. Classification is a
+  pure function taking the threshold as a parameter, so tests can use a
+  small value instead of sleeping past 1000 ms (the one slow-handler test
+  sleeps 1050 ms to exercise the real default end to end).
+- **HTTP redirects: none followed at all.** §6 only forbids following
+  redirects to *other hosts*; `CheckRedirect` returning
+  `http.ErrUseLastResponse` is the simplest compliant option and 3xx is
+  already inside the healthy 200–399 range, so nothing is lost. Tested: a
+  302 to another httptest server leaves the other server uncontacted.
+- **Certificate expiry from `resp.TLS.PeerCertificates[0].NotAfter`** — the
+  TLS connection state the client already handshook; no extra connection.
+- **SSH checker never authenticates**: dial, `SetReadDeadline` from the
+  check's timeout (a raw `net.Conn` does not observe context cancellation),
+  read one line, healthy = starts with `SSH-`.
+- **Scheduler**: `checks.Start(ctx, pool, cfg.Checks)` after the retention
+  job in `main.go`; one goroutine per check, fires immediately then every
+  interval; each checker applies its own timeout (HTTP via
+  `context.WithTimeout`, TCP/SSH via dial timeout + read deadline); one
+  `check_results` row and one log line per run (Info when up, Warn with the
+  error when down).
+- **Panel data**: `checks.PanelData(ctx, pool, checks)` composes the new
+  store functions (`InsertCheckResult`, `LatestCheckResults`, `Uptime24h`);
+  ungrouped checks render first (heading-less), groups follow in config
+  order; a check without rows yet renders an unknown (grey) dot. The links
+  index handler logs a PanelData error and renders the configured checks as
+  unknown dots via `checks.UnknownPanel` instead of failing the page.
+- **Sparkline deferred**: the phase-7 latency sparkline is NOT built; the
+  template marks the row's free slot with a comment.
+- **Compose checks**: `config.compose.yaml` checks `db:5432` over tcp and
+  the dashboard's own `/healthz` over http (with `expect_status: 200`),
+  both group `local` — they exercise the tcp and http checkers and stay up,
+  so `./build.sh up` remains healthy. The http self-check fails its very
+  first run (the listener may not be up yet) and recovers on the next tick;
+  observed live: uptime 50% shortly after start. mockapi does not exist
+  until phase 6, so no check points at it. `config.example.yaml` unchanged.
+- **Placeholder text** now reads "Electricity, internet, wifi and router
+  panels arrive in later phases."
+- **Review fixes (orchestrator, before archive):**
+  - The panel's DB-error degradation now really renders unknown dots:
+    `checks.UnknownPanel` (shared `panelFrom` builder) replaces the previous
+    silent nil, which had rendered "No checks configured."
+  - Added the 500-status test case the spec/task claimed, plus hung-target
+    timeout tests (HTTP handler that never answers in time; SSH listener
+    that accepts silently and hits the read deadline).
+  - `checkHTTP` now calls `client.CloseIdleConnections()` so a per-run
+    transport does not linger keep-alive sockets.
+  - design.md/NOTES.md corrected: each checker applies its own timeout; the
+    scheduler only parses and passes it.
 
 ## Proposed
 

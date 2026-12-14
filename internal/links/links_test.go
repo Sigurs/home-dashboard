@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 	embedweb "github.com/sigurs/home-dashboard/internal/web"
 	"github.com/sigurs/home-dashboard/web"
@@ -55,7 +56,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testMux = http.NewServeMux()
-	Register(testMux, testPool)
+	Register(testMux, testPool, nil)
 	code := m.Run()
 	testPool.Close()
 	cleanup()
@@ -685,7 +686,7 @@ func TestVendoredSortableServed(t *testing.T) {
 	// app's own origin under /static/vendor/ — check through a mux wired
 	// like main.go wires it (web.NewMux provides /static/).
 	mux := embedweb.NewMux(nopPinger{})
-	Register(mux, testPool)
+	Register(mux, testPool, nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/vendor/sortable/sortable.min.js", nil))
 	if rec.Code != http.StatusOK {
@@ -705,5 +706,30 @@ func TestAppJSSizeBudget(t *testing.T) {
 	}
 	if n := strings.Count(string(src), "\n"); n > 150 {
 		t.Errorf("app.js is %d lines, budget is 150", n)
+	}
+}
+
+func TestIndexRendersChecksPanel(t *testing.T) {
+	// §7/§6: the status checks panel is server-rendered on the index page
+	// from the configured checks; a check without results yet shows an
+	// unknown dot.
+	mux := http.NewServeMux()
+	Register(mux, testPool, []config.Check{
+		{Name: "Database", Type: "tcp", Target: "db:5432", Group: "local", Interval: "30s", Timeout: "5s"},
+	})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"Status checks", "Database", "dot unknown", ">local<"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page is missing %q", want)
+		}
+	}
+	// The placeholder no longer promises status checks in a later phase.
+	if strings.Contains(body, "Status checks, electricity") {
+		t.Error("placeholder still lists status checks")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/store"
@@ -91,8 +92,12 @@ func run(configPath string) {
 	// SIGTERM stops it (PLAN.md §5).
 	store.StartRetention(ctx, pool)
 
+	// The status-check scheduler shares the same context: cancelling ctx
+	// on SIGTERM stops every check goroutine (§6).
+	checks.Start(ctx, pool, cfg.Checks)
+
 	mux := web.NewMux(pool)
-	links.Register(mux, pool)
+	links.Register(mux, pool, cfg.Checks)
 
 	srv := &http.Server{
 		Addr:    cfg.Listen,

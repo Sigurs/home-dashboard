@@ -138,7 +138,32 @@
 			</form>
 		</section>
 
-		<p class="muted placeholder">Status checks, electricity, internet, wifi and router panels arrive in
+		<section class="panel status-checks" aria-label="Status checks">
+			<h2>Status checks</h2>
+			{{range .Checks}}
+			<div class="check-group">
+				{{if .Name}}<h3>{{.Name}}</h3>{{end}}
+				<ul class="check-list">
+					{{range .Checks}}
+					<li class="check">
+						{{/* The dot's title shows the error on hover (§6);
+						     the latency sparkline arrives in phase 7 — this
+						     row keeps its slot for it. */}}
+						<span class="dot {{.Status}}" title="{{.Detail}}"
+							aria-label="{{.Name}}: {{.Status}}"></span>
+						<span class="check-name">{{.Name}}</span>
+						<span class="check-metric number">{{.LatencyText}}</span>
+						<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
+					</li>
+					{{end}}
+				</ul>
+			</div>
+			{{else}}
+			<p class="muted">No checks configured.</p>
+			{{end}}
+		</section>
+
+		<p class="muted placeholder">Electricity, internet, wifi and router panels arrive in
 			later phases.</p>
 	</main>
 

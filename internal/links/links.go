@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/checks"
+	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/web"
 )
@@ -54,14 +56,16 @@ type pageData struct {
 	Error      string
 	ShortLinks []store.ShortLink
 	Groups     []groupData
+	Checks     []checks.CheckGroup
 }
 
 // Register adds every link route to mux. Every route that changes data is
 // wrapped in http.CrossOriginProtection (Go 1.25+ stdlib): it rejects
 // requests whose Origin/Sec-Fetch-Site headers say they came from another
 // site, with 403 — the CSRF defence for an unauthenticated LAN app (§6).
-func Register(mux *http.ServeMux, pool *pgxpool.Pool) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection()}
+// checkList is the configured status checks (§6), rendered by the index.
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, checkList []config.Check) {
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), checkList: checkList}
 
 	mux.HandleFunc("GET /{$}", s.index)
 
@@ -85,8 +89,9 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool) {
 }
 
 type server struct {
-	pool *pgxpool.Pool
-	cop  *http.CrossOriginProtection
+	pool      *pgxpool.Pool
+	cop       *http.CrossOriginProtection
+	checkList []config.Check
 }
 
 // --- index page -----------------------------------------------------------
@@ -108,7 +113,16 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links}
+	// The checks panel degrades instead of failing the page: a broken query
+	// is logged and the panel renders the configured checks as unknown
+	// dots, while the rest of the page keeps working (§6).
+	checkGroups, err := checks.PanelData(r.Context(), s.pool, s.checkList)
+	if err != nil {
+		slog.Error("checks panel", "err", err)
+		checkGroups = checks.UnknownPanel(s.checkList)
+	}
+
+	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links, Checks: checkGroups}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
 		for _, b := range bookmarks {
