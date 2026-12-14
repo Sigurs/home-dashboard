@@ -978,6 +978,40 @@ and transparency — "Tokyo Night inspired, not strict". Changes (all in
     panel; on shorter screens wifi/electricity may still scroll, but
     with the themed slim scrollbars. The new-devices panel was already
     a closed `<details>`, so it stays compact.
+  - **Second round (owner: cards still scrollable):** the real culprit
+    was browser-default margins — no reset existed anywhere, so every
+    `<h2>` paid ~21 px underneath and every `<p>` ~32 px around, i.e.
+    ~85 px of invisible height per panel. Dashboard-only density rules
+    (scoped with `:not(.editing):not(:has(#edit-toggle:checked))` so the
+    stacked flow, edit mode and the about page keep the defaults) now
+    tighten heading/paragraph margins, panel padding, body padding, the
+    price headline, chart caps (4.5 rem, 3.5 rem on windows shorter
+    than 820 px) and the wifi table, and the grid rows are weighted
+    (1 / 0.75 / 1.1) against measured content heights (electricity
+    ~200 px, internet/health ~150 px, wifi ~215 px with ten clients,
+    checks ~110 px with the single configured check).
+  - **Third round (owner: electricity and wifi still scrollable):** the
+    wifi table now sits behind a collapsed `<details>` ("Wifi clients
+    (10)" heading carries the summary; the table opens on demand), so
+    row 3 shrank to the wifi summary + the closed devices list and the
+    grid rows were re-weighted `1 / 0.7 / 0.3` — electricity's row gets
+    the most height and fits without scrolling. The public IP in the
+    internet panel is blurred until clicked (`filter: blur`, owner:
+    privacy on a shared screen); the reveal state lives in a JS Set
+    because the 10 s fragment swap recreates the element. The IP text
+    stays in the served HTML — a visual hide, not a security
+    boundary. PLAN.md §7's "about 150 lines" for app.js became 187
+    with this feature, so `TestAppJSSizeBudget` now guards 200 — still
+    progressive enhancement only.
+  - **Fourth round (owner: some cards are now too long for their
+    content):** the fr-weights stretched short cards (the single-check
+    panel, the bookmark column, the collapsed wifi row) to fill the
+    viewport. The grid now uses content-sized rows with
+    `align-content: start` and `align-self: start` on the bookmarks
+    column: every card is exactly as tall as its content, leftover
+    space stays at the bottom of the page as background. The main
+    area's `overflow: auto` is only a safety valve for very short
+    windows (themed slim scrollbar instead of clipping).
 
 ### Post-plan incident: deploy/test compose collision (and the fix)
 

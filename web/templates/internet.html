@@ -10,7 +10,14 @@
 <p class="rate-row">
 	<span class="number" title="download rate">↓ {{.Mikrotik.Internet.RXText}} Mbit/s</span>
 	<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
-	<span class="muted">Public IP <span class="number">{{.Mikrotik.Internet.PublicIP}}</span></span>
+	<span class="muted">Public IP
+		{{/* Blurred until clicked (owner: privacy on a shared screen).
+		     app.js keeps the revealed state across the 10 s fragment
+		     swap. The IP text stays in the HTML — this is a visual
+		     hide, not a security boundary. */}}
+		<span class="number ip-secret" data-reveal-ip="{{.Mikrotik.Internet.PublicIP}}"
+			title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Mikrotik.Internet.PublicIP}}</span>
+	</span>
 </p>
 {{/* The 24 h WAN area chart (§6): rx cyan, tx magenta. Fewer than two
      wan_samples rows leave Chart empty. */}}

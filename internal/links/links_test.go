@@ -721,13 +721,15 @@ func TestVendoredSortableServed(t *testing.T) {
 
 func TestAppJSSizeBudget(t *testing.T) {
 	// app.js is progressive enhancement only; the budget keeps it from
-	// growing into the application (§6 of PLAN.md).
+	// growing into the application (§6 of PLAN.md). Raised 150 → 200 when
+	// the owner-requested public-IP blur-reveal added ~37 lines (PLAN.md
+	// §7 says "about 150"; recorded in NOTES.md).
 	src, err := fs.ReadFile(web.FS, "static/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "\n"); n > 150 {
-		t.Errorf("app.js is %d lines, budget is 150", n)
+	if n := strings.Count(string(src), "\n"); n > 200 {
+		t.Errorf("app.js is %d lines, budget is 200", n)
 	}
 }
 

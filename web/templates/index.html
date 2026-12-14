@@ -11,7 +11,7 @@
 	<title>Home dashboard</title>
 	<link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body class="dashboard-page">
 	{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 
 	<header class="topbar">
@@ -71,7 +71,7 @@
 			{{template "tiles" .}}
 		</section>
 
-		<section aria-label="Bookmark groups">
+		<section class="bookmarks-area" aria-label="Bookmark groups">
 			<div id="groups-grid" class="groups-grid">
 				{{range .Groups}}
 				<section class="panel group" data-id="{{.ID}}" data-search="{{.Name}}">

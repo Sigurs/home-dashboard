@@ -19,18 +19,67 @@
 	--red: #f7768e;
 	--magenta: #bb9af7;
 	--teal: #73daca;
+
+	/* Glass layers (owner request: transparency — Tokyo Night as
+	   inspiration, not law; see NOTES.md). The rgba values are the palette
+	   colours above with alpha added, so the look stays on-palette. They
+	   live in :root like every other colour (TestTheme). */
+	--glass: rgba(22, 22, 30, 0.55);
+	--glass-hl: rgba(41, 46, 66, 0.7);
+	--glass-border: rgba(65, 72, 104, 0.55);
+	--glass-tile: rgba(41, 46, 66, 0.45);
+	--blur: 14px;
+	--bg-grad:
+		radial-gradient(60rem 40rem at 0% 0%, rgba(122, 162, 247, 0.09), transparent 65%),
+		radial-gradient(55rem 40rem at 100% 100%, rgba(187, 154, 247, 0.09), transparent 65%),
+		var(--bg);
 }
 
 body {
 	margin: 0;
-	padding: 2rem;
-	background: var(--bg);
+	padding: 1.25rem;
+	background: var(--bg-grad);
 	color: var(--fg);
 	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
+/* Links: quiet by default (owner does not like the underlined blue),
+   cyan on hover and keyboard focus. */
 a {
-	color: var(--blue);
+	color: var(--fg-dim);
+	text-decoration: none;
+}
+
+a:hover,
+a:focus-visible {
+	color: var(--cyan);
+	text-decoration: underline;
+}
+
+/* Slim dark scrollbars (owner: the browser defaults looked ugly against
+   the dark glass theme). scrollbar-* is Firefox, the ::-webkit-* rules
+   cover Chrome/Safari. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	background: var(--border);
+	border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--comment);
 }
 
 h1,
@@ -43,17 +92,20 @@ h3 {
 	color: var(--comment);
 }
 
-/* Panels: dark surface, 1 px border, 8 px radius; highlight on hover. */
+/* Panels: translucent glass over the page gradient (owner request:
+   transparency), 1 px border, 8 px radius; highlight on hover. */
 .panel {
-	background: var(--bg-dark);
-	border: 1px solid var(--border);
+	background: var(--glass);
+	-webkit-backdrop-filter: blur(var(--blur));
+	backdrop-filter: blur(var(--blur));
+	border: 1px solid var(--glass-border);
 	border-radius: 8px;
-	padding: 1rem 1.5rem;
+	padding: 0.75rem 1.25rem;
 	max-width: 40rem;
 }
 
 .panel:hover {
-	background: var(--bg-hl);
+	background: var(--glass-hl);
 }
 
 /* Numbers (prices, rates, latencies) use a monospace font. */
@@ -69,11 +121,14 @@ h3 {
 	align-items: center;
 	gap: 1rem;
 	justify-content: space-between;
-	background: var(--bg-dark);
-	border: 1px solid var(--border);
+	flex-shrink: 0;
+	background: var(--glass);
+	-webkit-backdrop-filter: blur(var(--blur));
+	backdrop-filter: blur(var(--blur));
+	border: 1px solid var(--glass-border);
 	border-radius: 8px;
 	padding: 0.5rem 1rem;
-	margin-bottom: 1.5rem;
+	margin-bottom: 1rem;
 }
 
 .topbar nav {
@@ -273,8 +328,10 @@ section.panel.group {
 	display: flex;
 	align-items: center;
 	gap: 0.6rem;
-	background: var(--bg-hl);
-	border: 1px solid var(--border);
+	background: var(--glass-tile);
+	-webkit-backdrop-filter: blur(var(--blur));
+	backdrop-filter: blur(var(--blur));
+	border: 1px solid var(--glass-border);
 	border-radius: 8px;
 	padding: 0.5rem 0.9rem;
 	min-width: 10rem;
@@ -420,10 +477,15 @@ section.panel.group {
 	gap: 0.75rem;
 }
 
-/* The SVG scales with its container (viewBox set by web.SVGDoc). */
+/* The SVG scales with its container (viewBox set by web.SVGDoc). The
+   max-height cap keeps wide-but-short viewports from growing the chart
+   (and the panel's content) until the panel scrolls; SVGDoc renders
+   preserveAspectRatio="none" so a capped chart fills the width instead
+   of letterboxing. */
 .chart {
 	width: 100%;
 	height: auto;
+	max-height: 6rem;
 	display: block;
 }
 
@@ -491,6 +553,22 @@ section.panel.group {
 
 .wifi-table td {
 	padding: 0.15rem 1rem 0.15rem 0;
+}
+
+/* Public IP (internet panel): blurred until clicked (owner: privacy on
+   a shared screen). Hover keeps it blurred on purpose — no teaser of
+   the digits. The reveal state lives in app.js — the 10 s fragment swap
+   would otherwise reset a toggled class. */
+.ip-secret {
+	filter: blur(5px);
+	cursor: pointer;
+	user-select: none;
+	transition: filter 0.15s ease;
+}
+
+.ip-secret.revealed {
+	filter: none;
+	user-select: text;
 }
 
 .health {
@@ -572,6 +650,190 @@ section.panel.group {
 .badge-magenta { background: var(--magenta); }
 .badge-teal { background: var(--teal); }
 
+/* --- dashboard grid (owner request: a dashboard that fits the viewport,
+   no page scrolling — a deliberate deviation from PLAN.md §7's scrolling
+   layout, recorded in NOTES.md) ---------------------------------------------
+
+   On screens wider than 800 px the index page becomes a fixed-viewport
+   grid: the tiles row on top, the bookmark groups in the left column,
+   the six live panels in two columns on the right. Every card is sized
+   to its content and the grid packs to the top, so nothing stretches
+   and nothing scrolls on a normal window (the main area scrolling is
+   only a safety valve for very short ones). Narrow screens keep the
+   plain stacked flow (the base rules above); edit mode does too (the
+   :has rules below), because the export/import form and the drag
+   handles need room. The about page is not .dashboard-page and keeps
+   its own flow. */
+
+@media (min-width: 801px) {
+	body.dashboard-page {
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		padding: 0.75rem 1rem;
+	}
+
+	body.dashboard-page main {
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		/* Safety valve only: with content-sized rows the grid fits any
+		   normal window; on a very short one the main area scrolls
+		   (themed slim scrollbar) instead of clipping. */
+		overflow: auto;
+		gap: 0.75rem;
+		grid-template-areas:
+			"tiles      tiles         tiles"
+			"bookmarks  checks        electricity"
+			"bookmarks  internet      health"
+			"bookmarks  wifi          devices";
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+		/* Content-sized rows (owner: cards must not be longer than
+		   their content, and not shorter either — no stretched empty
+		   cards): each row is as tall as its tallest panel, the grid
+		   packs to the top, and leftover space stays at the bottom of
+		   the page as background instead of inflating any card. */
+		align-content: start;
+	}
+
+	.tiles {
+		grid-area: tiles;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	}
+
+	.bookmarks-area {
+		grid-area: bookmarks;
+		/* Content height, not stretched down the column (owner: no
+		   cards longer than their content). */
+		align-self: start;
+		overflow: auto;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.status-checks { grid-area: checks; }
+	.electricity { grid-area: electricity; }
+	.router-internet { grid-area: internet; }
+	.router-health { grid-area: health; }
+	.router-wifi { grid-area: wifi; }
+	.router-devices { grid-area: devices; }
+
+	/* The grid gap is the only spacing in dashboard mode; the flow-mode
+	   margins above are neutralised here (they return in the stacked
+	   fallback for narrow screens and edit mode). */
+	main > .tiles,
+	main > .bookmarks-area,
+	main > .status-checks,
+	main > .electricity,
+	main > .router-internet,
+	main > .router-wifi,
+	main > .router-health,
+	main > .router-devices {
+		margin: 0;
+	}
+
+	/* Rows are content-sized, so panels normally show everything.
+	   The overflow rules remain as a safety valve for unexpectedly
+	   long content (the wifi table opened with many clients); the
+	   40 rem prose cap does not apply to dashboard panels. */
+	body.dashboard-page main > section.panel {
+		min-width: 0;
+		min-height: 0;
+		max-width: none;
+		padding: 0.5rem 0.9rem;
+		overflow: auto;
+	}
+
+	/* Density (owner: every card must show its data without scrolling).
+	   Browser-default margins are invisible height thieves — ~21 px
+	   under every <h2>, ~32 px around every <p> — worth ~85 px per
+	   panel here. The dashboard replaces them with tight, deliberate
+	   spacing; the :not() guards keep the stacked flow (narrow screens,
+	   edit mode) on the defaults. */
+	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main h2 {
+		font-size: 1.05rem;
+		margin: 0 0 0.3rem;
+	}
+
+	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main .check-group h3 {
+		font-size: 0.9rem;
+		margin: 0.35rem 0 0.2rem;
+	}
+
+	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main p {
+		margin: 0.15rem 0;
+	}
+
+	body.dashboard-page .topbar {
+		margin-bottom: 0.6rem;
+	}
+
+	body.dashboard-page .price {
+		font-size: 1.6rem;
+	}
+
+	body.dashboard-page .chart {
+		max-height: 4.5rem;
+	}
+
+	body.dashboard-page .wifi-table {
+		font-size: 0.85rem;
+	}
+
+	body.dashboard-page .wifi-table th,
+	body.dashboard-page .wifi-table td {
+		padding-top: 0.05rem;
+		padding-bottom: 0.05rem;
+	}
+}
+
+/* Shorter windows (a non-maximised browser eats ~100 px of chrome):
+   squeeze the two tall panels — electricity and wifi — one more step so
+   everything still fits without scrolling. */
+@media (min-width: 801px) and (max-height: 820px) {
+	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main p {
+		margin: 0.05rem 0;
+	}
+
+	body.dashboard-page .price {
+		font-size: 1.4rem;
+	}
+
+	body.dashboard-page .chart {
+		max-height: 3.5rem;
+	}
+
+	body.dashboard-page .wifi-table {
+		font-size: 0.8rem;
+	}
+
+	body.dashboard-page .wifi-table th,
+	body.dashboard-page .wifi-table td {
+		padding-top: 0;
+		padding-bottom: 0;
+	}
+}
+
+/* Edit mode: back to a normal scrolling document on any screen width. */
+body.dashboard-page.editing,
+body:has(#edit-toggle:checked) {
+	height: auto;
+	min-height: 100dvh;
+	overflow: visible;
+}
+
+body.dashboard-page.editing main,
+body:has(#edit-toggle:checked) main {
+	display: block;
+}
+
+body.dashboard-page.editing main > section,
+body:has(#edit-toggle:checked) main > section {
+	margin-top: 1.5rem;
+}
+
 @media (max-width: 800px) {
 	.groups-grid {
 		grid-template-columns: 1fr;
@@ -593,6 +855,11 @@ section.panel.group {
 a.icon-btn {
 	color: var(--fg);
 	text-decoration: none;
+}
+
+a.icon-btn:hover,
+a.icon-btn:focus-visible {
+	color: var(--cyan);
 }
 
 .license-list {

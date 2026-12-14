@@ -93,12 +93,50 @@ for (const el of document.querySelectorAll("[data-refresh]")) {
   const poll = async () => {
     try {
       const res = await fetch("/fragment/" + el.dataset.fragment);
-      if (res.ok) el.innerHTML = await res.text();
+      if (res.ok) {
+        el.innerHTML = await res.text();
+        syncIPSecrets(el); // the swap recreates [data-reveal-ip]; re-apply the state
+      }
     } catch { /* offline or slow: keep the old content */ }
     setTimeout(poll, Number(el.dataset.refresh) * 1000);
   };
   setTimeout(poll, Number(el.dataset.refresh) * 1000);
 }
+
+// --- public IP: blurred until clicked ----------------------------------------
+// The internet fragment is swapped every 10 s, which recreates the IP
+// element and loses any toggled class — so the revealed state lives in a
+// Set keyed by the IP address and is re-applied after every swap. The IP
+// text is in the HTML either way: this is a visual hide for shared
+// screens, not a security boundary.
+const revealedIPs = new Set();
+
+function syncIPSecrets(root) {
+  for (const el of (root || document).querySelectorAll("[data-reveal-ip]")) {
+    const on = revealedIPs.has(el.dataset.revealIp);
+    el.classList.toggle("revealed", on);
+    el.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function toggleIPSecret(el) {
+  const key = el.dataset.revealIp;
+  if (revealedIPs.has(key)) revealedIPs.delete(key);
+  else revealedIPs.add(key);
+  syncIPSecrets();
+}
+
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-reveal-ip]");
+  if (el) toggleIPSecret(el);
+});
+
+document.addEventListener("keydown", (ev) => {
+  const el = ev.target.closest("[data-reveal-ip]");
+  if (!el || (ev.key !== "Enter" && ev.key !== " ")) return;
+  ev.preventDefault();
+  toggleIPSecret(el);
+});
 
 // --- drag-and-drop reordering (SortableJS, vendored) ----------------------------
 function postOrder(url, body) {
