@@ -64,8 +64,9 @@ above, not from the image itself.
 `compose.deploy.yaml` + `config.deploy.yaml` run the dashboard against the
 REAL MikroTik router, the owner's SearXNG instance and the real spot-price
 API — no mockapi. They are a separate stack from the test one above: its
-own data volume and image tag, and it binds the same host port 8080, so run
-one stack at a time.
+own compose project (`home-dashboard-deploy`, so the test stack's commands
+can never touch its containers), its own data volume and image tag — and it
+binds the same host port 8080, so run one stack at a time.
 
 Secrets live in the gitignored `.env.local` (`MIKROTIK_URL`,
 `MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL`);

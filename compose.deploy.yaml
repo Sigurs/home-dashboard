@@ -65,4 +65,9 @@ services:
       retries: 12
 
 volumes:
+  # Pinned name on purpose: build.sh runs this stack under the compose
+  # project home-dashboard-deploy (-p) so its containers never collide with
+  # the test stack's, and an explicit name keeps the data volume the same
+  # across project renames (no copy, no data loss).
   db-data-deploy:
+    name: home-dashboard_db-data-deploy

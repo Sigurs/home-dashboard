@@ -923,6 +923,67 @@ with their real MikroTik and SearXNG.
     for the app (`NewClient` trims it, client.go), but raw curl calls
     against the REST API need the slash stripped or they 404.
 
+### Post-plan: dashboard layout and glass theme (owner feedback)
+
+The owner checked the running deployment and asked for three things: a
+layout that fits the viewport without scrolling, no underlined blue links,
+and transparency — "Tokyo Night inspired, not strict". Changes (all in
+`web/static/app.css` + two attribute additions in `index.html`):
+
+- **No-scroll dashboard grid** on screens wider than 800 px: the index
+  page (`body.dashboard-page`) becomes a fixed `100dvh` grid — tiles row
+  on top, bookmarks filling the left column (scrolling inside themselves),
+  the six live panels in two columns on the right, each panel scrolling
+  its own content. Narrow screens and edit mode keep the old stacked
+  flow (edit mode via `body:has(#edit-toggle:checked)` / `body.editing`),
+  and the about page is untouched (its body is `.about-page`, not
+  `.dashboard-page`). **This deviates from PLAN.md §7's scrolling layout
+  by owner request; PLAN.md itself stays untouched** (same open question
+  as the §9 config example — the owner has not asked to update the plan).
+- **Links**: `--fg-dim`, no underline by default; cyan + underline on
+  hover/keyboard focus (the old underlined `--blue` is gone). The ⓘ
+  icon link keeps its no-underline look and gains the cyan hover.
+- **Glass theme**: panels, top bar and tiles became translucent
+  (`--glass*` rgba variables = the palette colours with alpha) with
+  `backdrop-filter: blur(var(--blur))`, over a subtle two-colour radial
+  gradient (`--bg-grad`, blue top-left / magenta bottom-right at 9 %
+  alpha). All new colours are `:root` variables, so TestTheme's
+  "palette in :root, no literals outside" rule still holds; the 15
+  original palette variables are unchanged (inspired, not strict).
+- Static files are embedded, so the running image had to be rebuilt
+  (`./build.sh deploy` does `--build`); browsers need a hard refresh
+  (Ctrl+Shift+R) to pick up the new CSS.
+
+### Post-plan incident: deploy/test compose collision (and the fix)
+
+Running `./build.sh test` while the owner's deployment was up broke the
+deployment: both compose files shared the compose project name
+(`home-dashboard`, taken from the directory), and podman-compose's
+`run --rm test` reconciled the whole project — it deleted the deployment's
+`dashboard` container and recreated its `db` container, so the owner's page
+went down.
+
+**No data was lost.** The recreated db container kept the deployment's
+volume mount, and the tests run inside a throwaway database on the server
+(`throwawayDatabase` in TestMain), so the owner's `postgres` database was
+never touched — row counts (3 bookmarks, 1 group, 3 shortlinks, 21
+devices, 100 price rows, 20 wan samples, 42 check results) were verified
+identical before and after.
+
+**The fix** (this commit):
+
+- `build.sh deploy` / `deploy-down` run under `-p home-dashboard-deploy`,
+  a separate compose project: container names can no longer collide with
+  the test stack's (`home-dashboard_*`), in either direction.
+- `compose.deploy.yaml` pins its data volume's name
+  (`home-dashboard_db-data-deploy`) instead of letting compose prefix it
+  with the project name, so the project rename does not orphan the
+  existing data volume (no copy, no ownership games in rootless podman).
+- Re-verified: the full test suite (with real DB tests) now runs green
+  *while the deployment is up* — the two stacks no longer interfere. The
+  README's "one stack at a time" note stays true for the shared host port
+  8080.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

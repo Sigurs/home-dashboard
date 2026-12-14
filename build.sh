@@ -121,6 +121,14 @@ cmd_logs() {
 # compose passes the variables through. Warn (never print values) when the
 # router variables are missing — the page still works, the router panels
 # just have nothing to show.
+#
+# -p gives the deployment its OWN compose project (home-dashboard-deploy):
+# container names then never collide with the test stack's (home-dashboard),
+# so ./build.sh up/test/smoke cannot clobber a running deployment (that
+# happened once — see NOTES.md). Both stacks still bind host port 8080, so
+# run one at a time.
+DEPLOY_PROJECT=home-dashboard-deploy
+
 cmd_deploy() {
 	local var
 	for var in MIKROTIK_URL MIKROTIK_USERNAME MIKROTIK_PASSWORD; do
@@ -129,11 +137,11 @@ cmd_deploy() {
 			echo "  set -a; . ./.env.local; set +a" >&2
 		fi
 	done
-	"$COMPOSE" -f compose.deploy.yaml up -d --build
+	"$COMPOSE" -p "$DEPLOY_PROJECT" -f compose.deploy.yaml up -d --build
 }
 
 cmd_deploy_down() {
-	"$COMPOSE" -f compose.deploy.yaml down
+	"$COMPOSE" -p "$DEPLOY_PROJECT" -f compose.deploy.yaml down
 }
 
 # smoke_check <label> <function>: run one smoke check and print its
