@@ -1,0 +1,41 @@
+{{/* Wifi clients panel (PLAN.md §6): rendered inline AND at
+     /fragment/wifi. */}}
+{{define "wifi"}}
+<h2>Wifi clients
+	{{if and .Mikrotik (not .Mikrotik.Unreachable)}}<span class="count">({{.Mikrotik.WiFi.Count}})</span>{{end}}
+</h2>
+{{if not .Mikrotik}}
+<p class="muted">Router data unavailable.</p>
+{{else if .Mikrotik.Unreachable}}
+<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+{{else}}
+<table class="wifi-table">
+	<thead>
+		<tr>
+			<th>Name</th>
+			<th>MAC</th>
+			<th>Signal</th>
+			<th>Rate</th>
+			<th>Uptime</th>
+			{{if .Mikrotik.WiFi.HasBand}}<th>Band</th>{{end}}
+		</tr>
+	</thead>
+	<tbody>
+		{{range .Mikrotik.WiFi.Clients}}
+		<tr>
+			<td>{{.Name}}</td>
+			<td class="number muted">{{.MAC}}</td>
+			<td class="number">{{.Signal}}</td>
+			<td class="number">{{.Rate}}</td>
+			<td class="number">{{.Uptime}}</td>
+			{{if $.Mikrotik.WiFi.HasBand}}<td>{{.Band}}</td>{{end}}
+		</tr>
+		{{else}}
+		<tr>
+			<td class="muted" colspan="{{if $.Mikrotik.WiFi.HasBand}}6{{else}}5{{end}}">No wifi clients.</td>
+		</tr>
+		{{end}}
+	</tbody>
+</table>
+{{end}}
+{{end}}

@@ -1,0 +1,33 @@
+{{/* New-devices panel (PLAN.md §6): rendered inline AND at
+     /fragment/devices. */}}
+{{define "devices"}}
+<h2>New devices</h2>
+{{if not .Mikrotik}}
+<p class="muted">Router data unavailable.</p>
+{{else if .Mikrotik.Unreachable}}
+<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+{{else if not .Mikrotik.NewDevices}}
+<p class="muted">No new devices.</p>
+{{else}}
+{{/* Collapsible on purpose: the list is usually empty and the
+     heading count is what matters at a glance. */}}
+<details>
+	<summary>{{len .Mikrotik.NewDevices}} new device{{if gt (len .Mikrotik.NewDevices) 1}}s{{end}}</summary>
+	<ul class="new-devices">
+		{{range .Mikrotik.NewDevices}}
+		<li>
+			{{if .Hostname}}<span class="device-name">{{.Hostname}}</span>{{else}}<span class="muted">unknown</span>{{end}}
+			<span class="number muted">{{.MAC}}</span>
+			<span class="number">{{.Address}}</span>
+			<span class="muted">{{.FirstSeenText}}</span>
+			{{/* Plain form POST, no JS (§6); CrossOriginProtection
+			     wraps the route. */}}
+			<form method="post" action="/api/devices/{{.MAC}}/ack">
+				<button type="submit">Acknowledge</button>
+			</form>
+		</li>
+		{{end}}
+	</ul>
+</details>
+{{end}}
+{{end}}

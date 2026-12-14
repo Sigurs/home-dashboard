@@ -1,0 +1,29 @@
+{{/* Router health panel (PLAN.md §6): rendered inline AND at
+     /fragment/health. */}}
+{{define "health"}}
+<h2>Router health</h2>
+{{if not .Mikrotik}}
+<p class="muted">Router data unavailable.</p>
+{{else if .Mikrotik.Unreachable}}
+<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+{{else if not .Mikrotik.Health.HasData}}
+<p class="muted">No data.</p>
+{{else}}
+<dl class="health">
+	<dt>Model</dt>
+	<dd>{{.Mikrotik.Health.Model}}</dd>
+	<dt>RouterOS</dt>
+	<dd class="number">{{.Mikrotik.Health.Version}}</dd>
+	<dt>Uptime</dt>
+	<dd class="number">{{.Mikrotik.Health.UptimeText}}</dd>
+	<dt>CPU load</dt>
+	<dd class="number">{{.Mikrotik.Health.CPUText}}</dd>
+	<dt>Memory</dt>
+	<dd class="number">{{.Mikrotik.Health.MemoryText}}</dd>
+	{{if .Mikrotik.Health.Temperature}}
+	<dt>Temperature</dt>
+	<dd class="number">{{.Mikrotik.Health.Temperature}}</dd>
+	{{end}}
+</dl>
+{{end}}
+{{end}}

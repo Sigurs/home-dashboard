@@ -175,6 +175,15 @@ func TestUptimeAndPanelData(t *testing.T) {
 	if none.Status != StatusUnknown || none.LatencyText != "—" || none.UptimeText != "—" {
 		t.Errorf("none = %+v, want unknown with empty metrics", none)
 	}
+
+	// Sparklines (§6): "web" has four results in the window → a sparkline;
+	// "old" has none inside it and "none" has no rows at all → no sparkline.
+	if web.Sparkline == "" {
+		t.Errorf("web has no sparkline, want one for its 4 recent results")
+	}
+	if old.Sparkline != "" || none.Sparkline != "" {
+		t.Errorf("sparklines = old %q / none %q, want both empty", old.Sparkline, none.Sparkline)
+	}
 }
 
 func TestSchedulerRunsAndStopsOnCancel(t *testing.T) {

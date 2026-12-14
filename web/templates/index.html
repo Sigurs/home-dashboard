@@ -1,3 +1,8 @@
+{{/* The page shell (PLAN.md §7). Every live section is a named partial
+     (templates/<name>.html) rendered inline here AND standalone at
+     /fragment/<name>; the data-refresh/data-fragment attributes drive the
+     app.js refresh loop. */}}
+{{define "page"}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -60,6 +65,11 @@
 	</header>
 
 	<main>
+		{{/* §7 summary tiles row (refresh 10 s). */}}
+		<section class="tiles" data-refresh="10" data-fragment="tiles" aria-label="Summary">
+			{{template "tiles" .}}
+		</section>
+
 		<section aria-label="Bookmark groups">
 			<div id="groups-grid" class="groups-grid">
 				{{range .Groups}}
@@ -102,7 +112,7 @@
 										<button type="submit">Save</button>
 									</form>
 								</details>
-								<form method="post" action="/bookmarks/{{.ID}}/delete"
+								<form class="edit-only" method="post" action="/bookmarks/{{.ID}}/delete"
 									data-confirm="Delete {{.Title}}?">
 									<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
 								</form>
@@ -141,198 +151,32 @@
 			</form>
 		</section>
 
-		<section class="panel status-checks" aria-label="Status checks">
-			<h2>Status checks</h2>
-			{{range .Checks}}
-			<div class="check-group">
-				{{if .Name}}<h3>{{.Name}}</h3>{{end}}
-				<ul class="check-list">
-					{{range .Checks}}
-					<li class="check">
-						{{/* The dot's title shows the error on hover (§6);
-						     the latency sparkline arrives in phase 7 — this
-						     row keeps its slot for it. */}}
-						<span class="dot {{.Status}}" title="{{.Detail}}"
-							aria-label="{{.Name}}: {{.Status}}"></span>
-						<span class="check-name">{{.Name}}</span>
-						<span class="check-metric number">{{.LatencyText}}</span>
-						<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
-					</li>
-					{{end}}
-				</ul>
-			</div>
-			{{else}}
-			<p class="muted">No checks configured.</p>
-			{{end}}
+		<section class="panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
+			{{template "checks" .}}
 		</section>
 
-		<section class="panel electricity" aria-label="Electricity prices">
-			<h2>Electricity</h2>
-			{{/* The panel degrades instead of failing the page (§6): a nil
-			     panel means the query failed (logged server-side), no data
-			     means the fetcher has nothing yet. */}}
-			{{if not .Electricity}}
-			<p class="muted">Price data unavailable.</p>
-			{{else if not .Electricity.HasData}}
-			<p class="muted">No data.</p>
-			{{else}}
-			<div class="price-row">
-				{{if .Electricity.Current}}
-				{{/* §6: two decimals shown, three in the tooltip; the text
-				     label always accompanies the colour. */}}
-				<span class="price number {{.Electricity.Current.Class}}"
-					title="{{.Electricity.Current.Precise}} c/kWh incl. VAT and margin">{{.Electricity.Current.Text}}</span>
-				<span class="price-label">c/kWh · {{.Electricity.Current.Label}}</span>
-				{{else}}
-				<span class="price number muted">—</span>
-				<span class="price-label muted">no price for the current slot</span>
-				{{end}}
-				{{if .Electricity.Stale}}
-				<span class="stale" title="Stored prices cover less than the next 2 hours — the fetcher may be failing.">stale</span>
-				{{end}}
-			</div>
-			<p class="muted today-stats">Today
-				<span class="number" title="average">avg {{.Electricity.TodayAvg}}</span>
-				<span class="number" title="minimum">min {{.Electricity.TodayMin}}</span>
-				<span class="number" title="maximum">max {{.Electricity.TodayMax}}</span>
-				c/kWh</p>
-			{{.Electricity.Chart}}
-			<table class="windows">
-				{{range .Electricity.Windows}}
-				<tr>
-					<td>Cheapest {{.Duration}}</td>
-					{{if .Found}}
-					<td class="number">{{.StartText}} – {{.EndText}}</td>
-					<td class="number {{.Avg.Class}}" title="{{.Avg.Precise}} c/kWh incl. VAT and margin">{{.Avg.Text}}
-						<span class="muted">· {{.Avg.Label}}</span></td>
-					{{else}}
-					<td class="muted" colspan="2">—</td>
-					{{end}}
-				</tr>
-				{{end}}
-			</table>
-			{{end}}
+		<section class="panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity prices">
+			{{template "electricity" .}}
 		</section>
 
 		{{/* The four router panels (PLAN.md §6). The poller degrades
 		     instead of failing the page: a nil panel means the panel's
 		     database query failed (logged server-side); Unreachable means
 		     the last poll failed and the error is remembered in memory. */}}
-		<section class="panel router-internet" aria-label="Internet">
-			<h2>Internet</h2>
-			{{if not .Mikrotik}}
-			<p class="muted">Router data unavailable.</p>
-			{{else if .Mikrotik.Unreachable}}
-			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
-			{{else}}
-			<p class="rate-row">
-				<span class="number" title="download rate">↓ {{.Mikrotik.Internet.RXText}} Mbit/s</span>
-				<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
-				<span class="muted">Public IP <span class="number">{{.Mikrotik.Internet.PublicIP}}</span></span>
-			</p>
-			{{/* The 24 h WAN area chart arrives in phase 7; the
-			     wan_samples rows behind it are written from now on. */}}
-			{{end}}
+		<section class="panel router-internet" data-refresh="10" data-fragment="internet" aria-label="Internet">
+			{{template "internet" .}}
 		</section>
 
-		<section class="panel router-wifi" aria-label="Wifi clients">
-			<h2>Wifi clients
-				{{if and .Mikrotik (not .Mikrotik.Unreachable)}}<span class="count">({{.Mikrotik.WiFi.Count}})</span>{{end}}
-			</h2>
-			{{if not .Mikrotik}}
-			<p class="muted">Router data unavailable.</p>
-			{{else if .Mikrotik.Unreachable}}
-			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
-			{{else}}
-			<table class="wifi-table">
-				<thead>
-					<tr>
-						<th>Name</th>
-						<th>MAC</th>
-						<th>Signal</th>
-						<th>Rate</th>
-						<th>Uptime</th>
-						{{if .Mikrotik.WiFi.HasBand}}<th>Band</th>{{end}}
-					</tr>
-				</thead>
-				<tbody>
-					{{range .Mikrotik.WiFi.Clients}}
-					<tr>
-						<td>{{.Name}}</td>
-						<td class="number muted">{{.MAC}}</td>
-						<td class="number">{{.Signal}}</td>
-						<td class="number">{{.Rate}}</td>
-						<td class="number">{{.Uptime}}</td>
-						{{if $.Mikrotik.WiFi.HasBand}}<td>{{.Band}}</td>{{end}}
-					</tr>
-					{{else}}
-					<tr>
-						<td class="muted" colspan="{{if $.Mikrotik.WiFi.HasBand}}6{{else}}5{{end}}">No wifi clients.</td>
-					</tr>
-					{{end}}
-				</tbody>
-			</table>
-			{{end}}
+		<section class="panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
+			{{template "wifi" .}}
 		</section>
 
-		<section class="panel router-health" aria-label="Router health">
-			<h2>Router health</h2>
-			{{if not .Mikrotik}}
-			<p class="muted">Router data unavailable.</p>
-			{{else if .Mikrotik.Unreachable}}
-			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
-			{{else if not .Mikrotik.Health.HasData}}
-			<p class="muted">No data.</p>
-			{{else}}
-			<dl class="health">
-				<dt>Model</dt>
-				<dd>{{.Mikrotik.Health.Model}}</dd>
-				<dt>RouterOS</dt>
-				<dd class="number">{{.Mikrotik.Health.Version}}</dd>
-				<dt>Uptime</dt>
-				<dd class="number">{{.Mikrotik.Health.UptimeText}}</dd>
-				<dt>CPU load</dt>
-				<dd class="number">{{.Mikrotik.Health.CPUText}}</dd>
-				<dt>Memory</dt>
-				<dd class="number">{{.Mikrotik.Health.MemoryText}}</dd>
-				{{if .Mikrotik.Health.Temperature}}
-				<dt>Temperature</dt>
-				<dd class="number">{{.Mikrotik.Health.Temperature}}</dd>
-				{{end}}
-			</dl>
-			{{end}}
+		<section class="panel router-health" data-refresh="60" data-fragment="health" aria-label="Router health">
+			{{template "health" .}}
 		</section>
 
-		<section class="panel router-devices" aria-label="New devices">
-			<h2>New devices</h2>
-			{{if not .Mikrotik}}
-			<p class="muted">Router data unavailable.</p>
-			{{else if .Mikrotik.Unreachable}}
-			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
-			{{else if not .Mikrotik.NewDevices}}
-			<p class="muted">No new devices.</p>
-			{{else}}
-			{{/* Collapsible on purpose: the list is usually empty and the
-			     heading count is what matters at a glance. */}}
-			<details>
-				<summary>{{len .Mikrotik.NewDevices}} new device{{if gt (len .Mikrotik.NewDevices) 1}}s{{end}}</summary>
-				<ul class="new-devices">
-					{{range .Mikrotik.NewDevices}}
-					<li>
-						{{if .Hostname}}<span class="device-name">{{.Hostname}}</span>{{else}}<span class="muted">unknown</span>{{end}}
-						<span class="number muted">{{.MAC}}</span>
-						<span class="number">{{.Address}}</span>
-						<span class="muted">{{.FirstSeenText}}</span>
-						{{/* Plain form POST, no JS (§6); CrossOriginProtection
-						     wraps the route. */}}
-						<form method="post" action="/api/devices/{{.MAC}}/ack">
-							<button type="submit">Acknowledge</button>
-						</form>
-					</li>
-					{{end}}
-				</ul>
-			</details>
-			{{end}}
+		<section class="panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">
+			{{template "devices" .}}
 		</section>
 	</main>
 
@@ -340,3 +184,4 @@
 	<script src="/static/app.js"></script>
 </body>
 </html>
+{{end}}

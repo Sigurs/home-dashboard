@@ -260,6 +260,48 @@ section.panel.group {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* --- summary tiles (§7): the at-a-glance row above the panels -------------- */
+
+.tiles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	margin-bottom: 1.5rem;
+}
+
+.tile {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	background: var(--bg-hl);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.5rem 0.9rem;
+	min-width: 10rem;
+}
+
+.tile-icon {
+	font-size: 1.2rem;
+}
+
+.tile-value {
+	font-size: 1.05rem;
+}
+
+.tile-sub {
+	color: var(--fg-dim);
+	font-size: 0.8rem;
+}
+
+/* Colour classes ride on the value: the price's classification (like the
+   panel's) and the checks tile's "down" — a failing check is RED (§6),
+   never green. */
+.tile.cheap .tile-value { color: var(--green); }
+.tile.down .tile-value { color: var(--red); }
+.tile.normal .tile-value { color: var(--yellow); }
+.tile.expensive .tile-value { color: var(--red); }
+.tile.negative .tile-value { color: var(--cyan); }
+
 /* --- status checks panel (§6/§7) ------------------------------------------ */
 
 .status-checks {
@@ -317,6 +359,22 @@ section.panel.group {
 .dot.up { background: var(--green); }
 .dot.down { background: var(--red); }
 .dot.warn { background: var(--yellow); }
+
+/* Latency sparkline (§6): fills the row's reserved slot. The SVGDoc class
+   "chart" says width 100%; here the row pins it small so the metrics never
+   shift. */
+.check svg {
+	width: 4rem;
+	height: auto;
+	flex-shrink: 0;
+	display: block;
+}
+
+.spark {
+	fill: none;
+	stroke: var(--blue);
+	stroke-width: 1.5;
+}
 
 /* --- electricity panel (§6/§7) -------------------------------------------- */
 
@@ -410,6 +468,12 @@ section.panel.group {
 	flex-wrap: wrap;
 	margin: 0;
 }
+
+/* The 24 h WAN area chart (§6): rx cyan, tx magenta. SVG fill cannot use
+   var(), hence classes (the electricity-bar precedent). The fill-opacity
+   keeps the overlap of the two areas readable. */
+.area-rx { fill: var(--cyan); fill-opacity: 0.35; }
+.area-tx { fill: var(--magenta); fill-opacity: 0.35; }
 
 .wifi-table {
 	border-collapse: collapse;

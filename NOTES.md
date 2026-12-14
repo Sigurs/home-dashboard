@@ -81,6 +81,23 @@ change and commits. This file records decisions, deviations, proposals and block
   303 and the device leaves the list, evil Origin → 403, `/healthz` 200 →
   `down` clean. OpenSpec change `phase-06-mikrotik` ready for review and
   archive.
+- 2026-12-14: Phase 7 (charts, tiles, fragment refresh) implemented and its
+  check passed: `build.sh lint`, `test` (WAN area + sparkline builders
+  well-formed / empty-data / finite-coordinates, `WanSamplesSince` +
+  `RecentCheckLatencies` window and per-check cap against the real DB,
+  panel sparkline presence, tiles unit tests incl. every degradation state,
+  all seven fragments 200 + electricity "c/kWh" + unknown 404, index
+  `data-refresh`/`data-fragment` rendering, app.js budget green at 149
+  lines, no regressions), `image` (dashboard 18 MiB + mockapi 10 MiB, both
+  under 30 MB), `up` → `/` 200 with the tiles row (5.78 c/kWh normal,
+  ↓ 100.0 ↑ 10.0 Mbit/s, 1/2 up, 3 wifi clients), the WAN area chart drawn
+  (two minute buckets existed after ~1 min of polling), 2 sparklines, all
+  seven `/fragment/<name>` 200 + `/fragment/nope` 404 + electricity
+  fragment containing "c/kWh" + `/healthz` 200 → `down` clean. Refresh loop
+  demonstrated: the internet fragment's time-based chart x-coordinate moved
+  (685.97 → 685.85) and a check's latency changed (1 ms → 0 ms) between two
+  fetches ~15 s / ~32 s apart. OpenSpec change `phase-07-charts` ready for
+  review and archive.
 
 ## Decisions
 
@@ -551,6 +568,100 @@ change and commits. This file records decisions, deviations, proposals and block
     (the branch a real 7.26 router hits, previously only reachable via the
     fixtures' plain-string shape). The lower-value `Health` single-object
     branch was left as-is per the reviewer's own prioritisation.
+
+### Phase 7 (charts, tiles, fragment refresh)
+
+- **Fragment set (recorded):** `tiles`, `checks`, `electricity`,
+  `internet`, `wifi`, `health`, `devices` — the seven live sections. The
+  top bar, bookmarks grid and export/import are NOT fragments: they carry
+  user editing state, and refreshing them would fight the user.
+- **Template structure:** `web/templates/index.html` keeps the page shell
+  (`{{define "page"}}`) and includes each section with
+  `{{template "<name>" .}}`; every section's INNER content lives in
+  `web/templates/<name>.html` so the same partial renders inline and
+  standalone. One template set (`ParseFS(web.FS, "templates/*.html")`);
+  the fragment handler executes the named template with the same `pageData`
+  (rebuilt per request — one code path, cheap at home-LAN rates).
+- **Fragment route lives in `internal/links`** (recorded): links owns the
+  index handler and the template set; `GET /fragment/{name}` is registered
+  next to them, checked against a fixed seven-name whitelist before the
+  template engine ever sees it (unknown → 404, no arbitrary lookup). A
+  read-only same-origin GET, so `CrossOriginProtection` does not wrap it.
+  The pageData build moved from `index` into a shared `pageData(r)` helper.
+- **Refresh intervals (recorded):** tiles 10 s (§7 diagram), internet 10 s
+  (live rates, compose polls every 5 s), checks 30 s and wifi 30 s (the
+  default check/poll cadence), electricity/health/devices 60 s
+  (slow-moving).
+- **Recursive setTimeout per element, not setInterval** (recorded): the
+  next fetch is scheduled only after the previous one settled, so a slow
+  response can never pile up overlapping fetches. Failed fetches keep the
+  old content. Refresh keeps running while the page is hidden (browser
+  throttling is enough; no visibilitychange listener for a dashboard that
+  is usually left open).
+- **app.js budget:** 149 lines after the change (was 139), still ≤ 150
+  (`TestAppJSSizeBudget`). Trims that made room, all behaviour-preserving
+  (recorded): `syncEditClass` became one arrow function, `saveBookmarks`'
+  body one line, `postOrder`'s fetch-init object one variable, the header
+  comment one line shorter. The search and icon sections are untouched.
+- **WAN area chart** (`internal/mikrotik/chart.go`, pure
+  `wanChartSVG(samples, now)`): viewBox 720×140, X is TIME-based over
+  `[now−24 h, now]` — the samples are minute buckets with gaps when the
+  router was down, so only the time layout is honest (unlike the
+  electricity chart's slot indices). Each series is one closed area path;
+  scale = window max with a **1 Mbit/s floor** (recorded: quiet data is not
+  amplified by noise) × 1.1 head-room, baseline 0 (rates are never
+  negative). Colours via `.area-rx`/`.area-tx` CSS classes with
+  `fill-opacity: 0.35` (SVG fill cannot use `var()`; the electricity-bar
+  precedent), tx drawn first so the smaller magenta area stays visible.
+  Fewer than two samples → empty `SVGDoc` and `Internet.Chart` stays empty
+  → the template renders "Not enough samples yet." (observed live: the
+  chart appeared once two minute buckets existed, ~1 min of 5 s polling).
+- **Sparkline window (recorded):** the last **24 results within 24 h** per
+  check (`sparkPoints`/`sparkWindow` constants) — ≈ the last hour at the
+  default 30 s interval, but bounded by recency so an hourly check still
+  shows its last day. Every recent row's latency counts regardless of ok
+  (a down run's latency is the time until the failure — exactly what a
+  sparkline should show around an outage). One query
+  (`store.RecentCheckLatencies`, `row_number() OVER (PARTITION BY
+  check_name …)`), re-ordered oldest-first in Go. Fewer than two points →
+  `""` → no sparkline element, the "—" metrics unchanged. viewBox 64×18,
+  1 px margins, max scale floored at 1 ms (zero-latency runs still draw),
+  stroke via `.spark { stroke: var(--blue) }` (recorded: §8 fixes no
+  sparkline colour).
+- **Summary tiles** (`internal/links/tiles.go`, pure `buildTiles`): built
+  from the ALREADY-computed panel data — no new queries, no re-query of
+  the router (task constraint). Recorded rules: checks tile counts
+  **up = total − down**, so an unknown check (a fresh start) counts as up,
+  and the sub line names the first down check ("nas-ssh down" per §7);
+  degradation hints follow the panels' own states (nil → "router data
+  unavailable" / "no price data", unreachable → "router unreachable",
+  nothing polled yet → "waiting for the first poll", a poll landed but no
+  rate yet → wan "waiting for the first rate" while wifi already shows its
+  known count, no slots → "no prices yet").
+  Icons: ⚡ price, 🌐 WAN, ● checks, 📶 wifi (+ new-device count in the
+  sub line).
+- **SVG bodies stay numbers-only** (SVGDoc contract): every value in both
+  chart builders is a `%.2f`-formatted number computed in Go; no check
+  names, MACs or other user text reaches any builder. Any future SVG text
+  would need html/template escaping or exclusion.
+- **No-JS intact:** fragments are progressive enhancement only — every
+  section renders inline server-side exactly as before; the fragment
+  endpoints change nothing about that.
+- **Review fixes (orchestrator, before archive; verdict NEEDS-FIXES):**
+  - **CSS bug (real):** `.tile.down .tile-value` was grouped with
+    `.tile.cheap .tile-value` under `var(--green)`, so a FAILING checks
+    tile ("nas-ssh down") painted its value green — the opposite of §6's
+    red = down. Split: `.tile.cheap` stays green, `.tile.down` is now red.
+  - tasks.md 3.1 corrected to "fewer than two points → `\"\"`" (the code,
+    design and spec delta all said two; the task said one).
+  - **Degradation-hint accuracy (reviewer's optional finding, fixed):**
+    after the first poll but before a rate exists, the wifi tile showed
+    "— / waiting for the first poll" even though the poll had landed and
+    `WiFi.Count` was known. `buildTiles` now splits that state on
+    `Health.HasData` (set in the same all-or-nothing poll cycle as the
+    client list): wifi shows its known count, wan keeps "waiting for the
+    first rate"; the never-polled zero-value panel shows "waiting for the
+    first poll" on both. Tiles tests extended for both states.
 
 ## Proposed
 

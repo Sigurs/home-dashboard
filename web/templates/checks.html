@@ -1,0 +1,26 @@
+{{/* Status checks (PLAN.md §6): rendered inline AND at /fragment/checks. */}}
+{{define "checks"}}
+<h2>Status checks</h2>
+{{range .Checks}}
+<div class="check-group">
+	{{if .Name}}<h3>{{.Name}}</h3>{{end}}
+	<ul class="check-list">
+		{{range .Checks}}
+		<li class="check">
+			{{/* The dot's title shows the error on hover (§6). The
+			     sparkline shows the last sparkPoints results; a check
+			     without ≥2 recent results renders none. */}}
+			<span class="dot {{.Status}}" title="{{.Detail}}"
+				aria-label="{{.Name}}: {{.Status}}"></span>
+			<span class="check-name">{{.Name}}</span>
+			<span class="check-metric number">{{.LatencyText}}</span>
+			<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
+			{{.Sparkline}}
+		</li>
+		{{end}}
+	</ul>
+</div>
+{{else}}
+<p class="muted">No checks configured.</p>
+{{end}}
+{{end}}

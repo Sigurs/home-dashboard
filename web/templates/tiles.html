@@ -1,0 +1,12 @@
+{{/* Summary tiles (PLAN.md §7): rendered inline in the tiles <section> AND
+     standalone at /fragment/tiles. The shell carries the section element
+     with its data-refresh/data-fragment attributes. */}}
+{{define "tiles"}}
+{{range .Tiles}}
+<div class="tile{{if .Class}} {{.Class}}{{end}}">
+	<span class="tile-icon" aria-hidden="true">{{.Icon}}</span>
+	<span class="tile-value number">{{.Value}}</span>
+	<span class="tile-sub">{{.Sub}}</span>
+</div>
+{{end}}
+{{end}}

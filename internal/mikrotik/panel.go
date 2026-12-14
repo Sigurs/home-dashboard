@@ -7,6 +7,7 @@ package mikrotik
 import (
 	"context"
 	"fmt"
+	"html/template"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,13 +33,15 @@ type Panel struct {
 	NewDevices []NewDevice
 }
 
-// Internet is the WAN rate and public-IP panel. The 24 h area chart is
-// phase 7; the wan_samples rows behind it are written from now on.
+// Internet is the WAN rate and public-IP panel. Chart holds the 24 h area
+// SVG when the window has at least two wan_samples rows, and is empty
+// otherwise — the template then shows the empty-state message.
 type Internet struct {
 	HasData  bool // two successful polls happened (a rate exists)
 	RXText   string
 	TXText   string
 	PublicIP string
+	Chart    template.HTML
 }
 
 // WiFi is the wifi clients table. HasBand tells the template whether the
@@ -129,6 +132,17 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, p *Poller) (*Panel, erro
 		return nil, err
 	}
 	now := time.Now()
+
+	// The 24 h area chart (§6): one query over the window. Fewer than two
+	// rows leave Chart empty and the template shows the empty state.
+	samples, err := store.WanSamplesSince(ctx, pool, now.Add(-wanWindow))
+	if err != nil {
+		return nil, err
+	}
+	if len(samples) >= 2 {
+		panel.Internet.Chart = wanChartSVG(samples, now)
+	}
+
 	for _, d := range devices {
 		panel.NewDevices = append(panel.NewDevices, NewDevice{
 			Hostname:      d.Hostname,

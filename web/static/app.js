@@ -1,6 +1,6 @@
 // app.js — progressive enhancement only (PLAN.md §6/§7). The page's forms
-// work without this file; here we add search, the edit-mode class, the icon
-// fallback badge, drag-and-drop reordering and confirm dialogs.
+// work without this file; here we add search, edit mode, the icon badge,
+// drag-and-drop, confirm dialogs and the §7 fragment refresh.
 "use strict";
 
 // --- confirm dialogs (delete, import) --------------------------------------
@@ -32,9 +32,7 @@ document.addEventListener("error", (ev) => {
 // The checkbox itself drives CSS visibility (:has), so edit mode works
 // without JS; the body class is for Sortable and styling hooks.
 const editToggle = document.getElementById("edit-toggle");
-function syncEditClass() {
-  document.body.classList.toggle("editing", editToggle.checked);
-}
+const syncEditClass = () => document.body.classList.toggle("editing", editToggle.checked);
 editToggle.addEventListener("change", syncEditClass);
 syncEditClass();
 
@@ -84,15 +82,30 @@ document.addEventListener("keydown", (ev) => {
   searchInput.focus();
 });
 
+// --- fragment refresh (§7) ------------------------------------------------------
+// Every [data-refresh="N" data-fragment="name"] element re-fetches
+// /fragment/<name> every N seconds and swaps its content. Recursive
+// setTimeout per element (not setInterval): the next fetch is scheduled
+// only after the previous one settled, so responses never pile up. The
+// URL is a same-origin constant plus our own rendered attribute; a failed
+// fetch keeps the old content until the next cycle.
+for (const el of document.querySelectorAll("[data-refresh]")) {
+  const poll = async () => {
+    try {
+      const res = await fetch("/fragment/" + el.dataset.fragment);
+      if (res.ok) el.innerHTML = await res.text();
+    } catch { /* offline or slow: keep the old content */ }
+    setTimeout(poll, Number(el.dataset.refresh) * 1000);
+  };
+  setTimeout(poll, Number(el.dataset.refresh) * 1000);
+}
+
 // --- drag-and-drop reordering (SortableJS, vendored) ----------------------------
 function postOrder(url, body) {
   // Same-origin fetch: the browser adds the Origin header, which
   // CrossOriginProtection on the server checks.
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).then((res) => {
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return fetch(url, init).then((res) => {
     if (!res.ok) window.location.reload(); // roll the UI back to server truth
     return res;
   });
@@ -131,10 +144,7 @@ function initSortables() {
 }
 
 function saveBookmarks(list) {
-  postOrder("/api/bookmarks/order", {
-    ids: idsIn(list),
-    group_id: Number(list.dataset.groupId),
-  });
+  postOrder("/api/bookmarks/order", { ids: idsIn(list), group_id: Number(list.dataset.groupId) });
 }
 
 initSortables();

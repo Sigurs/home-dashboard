@@ -1,0 +1,23 @@
+{{/* Internet panel (PLAN.md §6): rendered inline AND at
+     /fragment/internet. */}}
+{{define "internet"}}
+<h2>Internet</h2>
+{{if not .Mikrotik}}
+<p class="muted">Router data unavailable.</p>
+{{else if .Mikrotik.Unreachable}}
+<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+{{else}}
+<p class="rate-row">
+	<span class="number" title="download rate">↓ {{.Mikrotik.Internet.RXText}} Mbit/s</span>
+	<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
+	<span class="muted">Public IP <span class="number">{{.Mikrotik.Internet.PublicIP}}</span></span>
+</p>
+{{/* The 24 h WAN area chart (§6): rx cyan, tx magenta. Fewer than two
+     wan_samples rows leave Chart empty. */}}
+{{if .Mikrotik.Internet.Chart}}
+<div class="wan-chart">{{.Mikrotik.Internet.Chart}}</div>
+{{else}}
+<p class="muted">Not enough samples yet.</p>
+{{end}}
+{{end}}
+{{end}}

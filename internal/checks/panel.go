@@ -5,6 +5,7 @@ package checks
 import (
 	"context"
 	"fmt"
+	"html/template"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,9 +29,10 @@ const (
 type CheckStatus struct {
 	Name        string
 	Status      Status
-	LatencyText string // "12 ms", or "—" when the check has no result yet
-	UptimeText  string // "97.3%", or "—" without results in the last 24 h
-	Detail      string // status or error text, shown as the dot's tooltip
+	LatencyText string        // "12 ms", or "—" when the check has no result yet
+	UptimeText  string        // "97.3%", or "—" without results in the last 24 h
+	Detail      string        // status or error text, shown as the dot's tooltip
+	Sparkline   template.HTML // the latency sparkline; empty without ≥2 recent results
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -58,11 +60,10 @@ func classify(ok bool, latency time.Duration, certExpiry *time.Time, now time.Ti
 }
 
 // PanelData builds the status panel's data: every configured check with its
-// latest result, dot classification and 24 h uptime, grouped by the optional
-// group field (ungrouped checks first, groups in config order). Checks
-// without any result yet — a fresh start, or a run that has not landed —
-// render an unknown dot. The latency sparkline is phase 7; the row layout
-// leaves it a free slot (see the template comment in index.html).
+// latest result, dot classification, 24 h uptime and recent-latency
+// sparkline, grouped by the optional group field (ungrouped checks first,
+// groups in config order). Checks without any result yet — a fresh start,
+// or a run that has not landed — render an unknown dot and no sparkline.
 func PanelData(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) ([]CheckGroup, error) {
 	latest, err := store.LatestCheckResults(ctx, pool)
 	if err != nil {
@@ -72,7 +73,13 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) (
 	if err != nil {
 		return nil, err
 	}
-	return panelFrom(checks, latest, uptime), nil
+	// The sparkline's data: the newest sparkPoints results per check within
+	// sparkWindow, oldest first (one query, sliced in the store).
+	latencies, err := store.RecentCheckLatencies(ctx, pool, time.Now().Add(-sparkWindow), sparkPoints)
+	if err != nil {
+		return nil, err
+	}
+	return panelFrom(checks, latest, uptime, latencies), nil
 }
 
 // UnknownPanel is the degradation path for PanelData: the configured checks
@@ -80,12 +87,13 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) (
 // panel's queries fail, so a broken database degrades the panel instead of
 // failing the page (§6).
 func UnknownPanel(checks []config.Check) []CheckGroup {
-	return panelFrom(checks, nil, nil)
+	return panelFrom(checks, nil, nil, nil)
 }
 
 // panelFrom groups the configured checks and fills in their status from the
-// latest results and 24 h uptime maps (both may be nil/empty → unknown dots).
-func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptime map[string]float64) []CheckGroup {
+// latest results, 24 h uptime and recent-latency maps (all may be nil/empty
+// → unknown dots, no sparkline).
+func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptime map[string]float64, latencies map[string][]int) []CheckGroup {
 	now := time.Now()
 
 	var ungrouped []CheckStatus
@@ -102,6 +110,9 @@ func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptim
 		}
 		if pct, ok := uptime[c.Name]; ok {
 			st.UptimeText = fmt.Sprintf("%.1f%%", pct)
+		}
+		if lats, ok := latencies[c.Name]; ok {
+			st.Sparkline = SparklineSVG(lats)
 		}
 		if c.Group == "" {
 			ungrouped = append(ungrouped, st)

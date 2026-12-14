@@ -28,11 +28,20 @@ import (
 // tiny, so 4 MB is already generous.
 const maxImportBody = 4 << 20
 
-// indexTmpl is parsed once; template.Must panics on a broken template,
-// which is what we want for a template that is part of the code.
+// indexTmpl holds the page shell AND every section partial (the same set the
+// fragments render from); parsed once, template.Must panics on a broken
+// template, which is what we want for templates that are part of the code.
 var indexTmpl = template.Must(
 	template.New("index.html").Funcs(template.FuncMap{"faviconURL": faviconURL}).
-		ParseFS(web.FS, "templates/index.html"))
+		ParseFS(web.FS, "templates/*.html"))
+
+// fragmentNames is the fixed whitelist of the §7 live sections: the
+// /fragment/{name} handler renders exactly these named templates, and
+// anything else is a 404 — no arbitrary template lookup from the URL.
+var fragmentNames = map[string]bool{
+	"tiles": true, "checks": true, "electricity": true,
+	"internet": true, "wifi": true, "health": true, "devices": true,
+}
 
 // faviconURL implements the §6 icon rule: the stored icon, or the site's
 // favicon.ico when icon_url is empty.
@@ -58,6 +67,7 @@ type pageData struct {
 	Error        string
 	ShortLinks   []store.ShortLink
 	Groups       []groupData
+	Tiles        []Tile
 	Checks       []checks.CheckGroup
 	Electricity  *electricity.Panel
 	Mikrotik     *mikrotik.Panel
@@ -75,6 +85,9 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller
 	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller}
 
 	mux.HandleFunc("GET /{$}", s.index)
+	// Fragment refresh (§7): each live section, standalone. A read-only
+	// same-origin GET, so CrossOriginProtection does not wrap it.
+	mux.HandleFunc("GET /fragment/{name}", s.fragment)
 
 	mux.Handle("POST /shortlinks", s.cop.Handler(http.HandlerFunc(s.createShortLink)))
 	mux.Handle("POST /shortlinks/{id}", s.cop.Handler(http.HandlerFunc(s.updateShortLink)))
@@ -107,23 +120,59 @@ type server struct {
 	poller *mikrotik.Poller
 }
 
-// --- index page -----------------------------------------------------------
+// --- index page and fragments ------------------------------------------------
 
+// index renders the whole page; fragment renders one live section from the
+// same template partial (PLAN.md §7). Both build their input the same way,
+// so a fragment's HTML is exactly the section's inline HTML.
 func (s *server) index(w http.ResponseWriter, r *http.Request) {
-	links, err := store.ListShortLinks(r.Context(), s.pool)
+	data, err := s.pageData(r)
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := indexTmpl.ExecuteTemplate(w, "page", data); err != nil {
+		// A partially written page cannot be recovered; log it and move on.
+		slog.Error("index template", "err", err)
+	}
+}
+
+// fragment serves one live section standalone. The name is checked against
+// the fixed whitelist first: the URL never reaches the template engine.
+func (s *server) fragment(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !fragmentNames[name] {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := s.pageData(r)
+	if err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := indexTmpl.ExecuteTemplate(w, name, data); err != nil {
+		slog.Error("fragment template", "fragment", name, "err", err)
+	}
+}
+
+// pageData builds the shared template input. A database failure for the
+// short links or the groups fails the request; the panels degrade
+// individually instead (logged, degraded panel — see below).
+func (s *server) pageData(r *http.Request) (pageData, error) {
+	var data pageData
+	links, err := store.ListShortLinks(r.Context(), s.pool)
+	if err != nil {
+		return data, err
 	}
 	groups, err := store.ListBookmarkGroups(r.Context(), s.pool)
 	if err != nil {
-		http.Error(w, "database error", http.StatusInternalServerError)
-		return
+		return data, err
 	}
 	bookmarks, err := store.ListBookmarks(r.Context(), s.pool)
 	if err != nil {
-		http.Error(w, "database error", http.StatusInternalServerError)
-		return
+		return data, err
 	}
 
 	// The checks panel degrades instead of failing the page: a broken query
@@ -156,8 +205,9 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
+	data = pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
 		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
+		Tiles:        buildTiles(checkGroups, elecPanel, mikrotikPanel),
 		WebSearchURL: s.cfg.WebSearchURL}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
@@ -168,12 +218,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 		}
 		data.Groups = append(data.Groups, gd)
 	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := indexTmpl.Execute(w, data); err != nil {
-		// A partially written page cannot be recovered; log it and move on.
-		slog.Error("index template", "err", err)
-	}
+	return data, nil
 }
 
 // --- form handlers ----------------------------------------------------------

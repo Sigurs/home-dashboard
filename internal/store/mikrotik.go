@@ -26,6 +26,34 @@ func UpsertWanSample(ctx context.Context, pool *pgxpool.Pool, sampledAt time.Tim
 	return nil
 }
 
+// WanSample is one row of wan_samples.
+type WanSample struct {
+	At    time.Time
+	RxBps int64
+	TxBps int64
+}
+
+// WanSamplesSince returns the wan_samples rows with sampled_at at or after
+// since, oldest first — the phase-7 24 h area chart's data in one query.
+func WanSamplesSince(ctx context.Context, pool *pgxpool.Pool, since time.Time) ([]WanSample, error) {
+	rows, err := pool.Query(ctx,
+		`SELECT sampled_at, rx_bps, tx_bps FROM wan_samples
+		 WHERE sampled_at >= $1 ORDER BY sampled_at`, since)
+	if err != nil {
+		return nil, fmt.Errorf("wan samples since: %w", err)
+	}
+	defer rows.Close()
+	var out []WanSample
+	for rows.Next() {
+		var s WanSample
+		if err := rows.Scan(&s.At, &s.RxBps, &s.TxBps); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 // Device is one row of devices.
 type Device struct {
 	MAC          string
