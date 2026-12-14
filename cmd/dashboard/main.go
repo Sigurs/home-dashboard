@@ -14,6 +14,7 @@ import (
 
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/web"
@@ -96,8 +97,12 @@ func run(configPath string) {
 	// on SIGTERM stops every check goroutine (§6).
 	checks.Start(ctx, pool, cfg.Checks)
 
+	// The price fetcher shares the same context: cancelling ctx on SIGTERM
+	// stops it between fetch cycles (§6).
+	electricity.Start(ctx, pool, cfg)
+
 	mux := web.NewMux(pool)
-	links.Register(mux, pool, cfg.Checks)
+	links.Register(mux, pool, cfg)
 
 	srv := &http.Server{
 		Addr:    cfg.Listen,

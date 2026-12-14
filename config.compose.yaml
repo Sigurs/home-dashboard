@@ -1,9 +1,14 @@
 # Compose-local config for ./build.sh up (PLAN.md §10). The database
 # password is the dummy from compose.yaml — it protects nothing (PLAN.md §0).
-# The mockapi-pointing keys arrive with the fetchers in phases 5-6.
 listen: ":8080"
 database_url: "postgres://postgres:dashboard@db:5432/postgres?sslmode=disable"
 timezone: "Europe/Helsinki"
+# Points at the phase-6 mockapi (§10). Until phase 6 adds that service the
+# fetch fails harmlessly (a logged DNS error every 30 min) and the panel
+# shows "no data" — `./build.sh up` stays healthy. The real api.spot-hinta.fi
+# is not used for local testing (§2).
+electricity:
+  url: "http://mockapi:8081/TodayAndDayForward"
 # Local checks (PLAN.md §6): the tcp check exercises the tcp checker against
 # the db service, the http check the http checker against this dashboard's
 # own /healthz. The mockapi arrives in phase 6, so nothing points at it yet;

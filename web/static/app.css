@@ -322,6 +322,75 @@ section.panel.group {
 .dot.down { background: var(--red); }
 .dot.warn { background: var(--yellow); }
 
+/* --- electricity panel (§6/§7) -------------------------------------------- */
+
+.electricity {
+	margin-top: 1.5rem;
+}
+
+.electricity h2 {
+	margin-top: 0;
+}
+
+.price-row {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.price {
+	font-size: 2.2rem;
+	font-weight: 700;
+	line-height: 1.1;
+}
+
+/* Price classes (§6/§8): the colour always appears next to a text label
+ * (rendered by the template), so colour-blind readers lose nothing. */
+.cheap { color: var(--green); }
+.normal { color: var(--yellow); }
+.expensive { color: var(--red); }
+.negative { color: var(--cyan); }
+
+.stale {
+	color: var(--yellow);
+	border: 1px solid var(--yellow);
+	border-radius: 999px;
+	padding: 0 0.5rem;
+	font-size: 0.8rem;
+}
+
+.today-stats {
+	margin: 0.25rem 0 0.5rem;
+	display: flex;
+	gap: 0.75rem;
+}
+
+/* The SVG scales with its container (viewBox set by web.SVGDoc). */
+.chart {
+	width: 100%;
+	height: auto;
+	display: block;
+}
+
+.bar.cheap { fill: var(--green); }
+.bar.normal { fill: var(--yellow); }
+.bar.expensive { fill: var(--red); }
+.bar.negative { fill: var(--cyan); }
+
+.midnight-line { stroke: var(--comment); stroke-width: 1; }
+.now-line { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 3; }
+
+.windows {
+	border-collapse: collapse;
+	margin-top: 0.5rem;
+}
+
+.windows td {
+	padding: 0.1rem 1rem 0.1rem 0;
+	font-size: 0.9rem;
+}
+
 .error {
 	background: var(--bg-dark);
 	border: 1px solid var(--red);

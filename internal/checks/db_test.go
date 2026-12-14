@@ -24,6 +24,16 @@ import (
 
 var testPool *pgxpool.Pool
 
+// requireDB skips a database test when no DATABASE_URL is set, so a plain
+// `go test ./...` runs the package's unit tests instead of panicking on the
+// nil pool.
+func requireDB(t *testing.T) {
+	t.Helper()
+	if testPool == nil {
+		t.Skip("DATABASE_URL not set; database tests run via ./build.sh test")
+	}
+}
+
 func TestMain(m *testing.M) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -107,6 +117,7 @@ func countResults(t *testing.T, name string) int {
 }
 
 func TestUptimeAndPanelData(t *testing.T) {
+	requireDB(t)
 	truncateResults(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -167,6 +178,7 @@ func TestUptimeAndPanelData(t *testing.T) {
 }
 
 func TestSchedulerRunsAndStopsOnCancel(t *testing.T) {
+	requireDB(t)
 	truncateResults(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -187,10 +199,25 @@ func TestSchedulerRunsAndStopsOnCancel(t *testing.T) {
 		t.Fatalf("after 300ms: a = %d, b = %d results, want both > 0", a1, b1)
 	}
 
-	// …then cancelling the shared context must stop them all (§6).
+	// …then cancelling the shared context must stop them all (§6). A run
+	// that was already in flight when cancel() landed may still commit its
+	// result shortly after (the insert started with a live context), so
+	// wait for the counts to settle before asserting that nothing new
+	// arrives — a fixed sleep flaked under parallel -race load.
 	cancel()
-	time.Sleep(150 * time.Millisecond)
-	a2, b2 := countResults(t, "a"), countResults(t, "b")
+	settled := func(name string) int {
+		last := countResults(t, name)
+		for i := 0; i < 20; i++ {
+			time.Sleep(50 * time.Millisecond)
+			n := countResults(t, name)
+			if n == last {
+				return n
+			}
+			last = n
+		}
+		return last
+	}
+	a2, b2 := settled("a"), settled("b")
 	time.Sleep(300 * time.Millisecond)
 	if a3, b3 := countResults(t, "a"), countResults(t, "b"); a3 != a2 || b3 != b2 {
 		t.Errorf("after cancel: a grew %d→%d, b grew %d→%d, want no new results", a2, a3, b2, b3)

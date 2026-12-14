@@ -18,6 +18,7 @@ import (
 
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/web"
 )
@@ -53,19 +54,21 @@ type groupData struct {
 
 // pageData is the index template's input.
 type pageData struct {
-	Error      string
-	ShortLinks []store.ShortLink
-	Groups     []groupData
-	Checks     []checks.CheckGroup
+	Error       string
+	ShortLinks  []store.ShortLink
+	Groups      []groupData
+	Checks      []checks.CheckGroup
+	Electricity *electricity.Panel
 }
 
 // Register adds every link route to mux. Every route that changes data is
 // wrapped in http.CrossOriginProtection (Go 1.25+ stdlib): it rejects
 // requests whose Origin/Sec-Fetch-Site headers say they came from another
 // site, with 403 — the CSRF defence for an unauthenticated LAN app (§6).
-// checkList is the configured status checks (§6), rendered by the index.
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, checkList []config.Check) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), checkList: checkList}
+// cfg is the whole configuration: the index renders the status checks and
+// the electricity panel from it (and phase 6 will add the WAN panel).
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config) {
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg}
 
 	mux.HandleFunc("GET /{$}", s.index)
 
@@ -89,9 +92,9 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, checkList []config.Check) 
 }
 
 type server struct {
-	pool      *pgxpool.Pool
-	cop       *http.CrossOriginProtection
-	checkList []config.Check
+	pool *pgxpool.Pool
+	cop  *http.CrossOriginProtection
+	cfg  *config.Config
 }
 
 // --- index page -----------------------------------------------------------
@@ -116,13 +119,23 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	// The checks panel degrades instead of failing the page: a broken query
 	// is logged and the panel renders the configured checks as unknown
 	// dots, while the rest of the page keeps working (§6).
-	checkGroups, err := checks.PanelData(r.Context(), s.pool, s.checkList)
+	checkGroups, err := checks.PanelData(r.Context(), s.pool, s.cfg.Checks)
 	if err != nil {
 		slog.Error("checks panel", "err", err)
-		checkGroups = checks.UnknownPanel(s.checkList)
+		checkGroups = checks.UnknownPanel(s.cfg.Checks)
 	}
 
-	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links, Checks: checkGroups}
+	// The electricity panel degrades the same way: a failed query is
+	// logged and the section renders a degradation message, never the
+	// error internals (§6).
+	elecPanel, err := electricity.PanelData(r.Context(), s.pool, s.cfg)
+	if err != nil {
+		slog.Error("electricity panel", "err", err)
+		elecPanel = nil
+	}
+
+	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
+		Checks: checkGroups, Electricity: elecPanel}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
 		for _, b := range bookmarks {

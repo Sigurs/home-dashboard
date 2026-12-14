@@ -34,6 +34,26 @@ change and commits. This file records decisions, deviations, proposals and block
   30 MB), `up` + `curl /` → 200 with the checks panel showing both local
   checks up + `down`. OpenSpec change `phase-04-checks` ready for review and
   archive.
+- 2026-12-14: Phase 5 (electricity: fetcher, store, panel and chart)
+  implemented and its check passed: `build.sh lint`, `test` (parse fixture
+  with winter/summer offsets, VAT/margin maths 2 vs 3 decimals,
+  classification boundaries + always-present labels, cheapest 1h/3h windows +
+  short-data "—" + gap-not-bridged, DST days 92/100 slots generated from
+  code, upsert idempotency + failed-fetch-keeps-data against the real DB,
+  stale rule, well-formed SVG incl. empty), `image` (17 MiB, under 30 MB),
+  `up` + `curl /` → 200 with the electricity panel showing "No data."
+  (mockapi arrives in phase 6; the failed fetch logs one Warn line and the
+  page stays healthy) + `down`. Also fixed a phase-4 test flake surfaced by
+  the added test load (see Decisions). OpenSpec change
+  `phase-05-electricity` ready for review and archive. Review verdict PASS;
+  the orchestrator fixed the minor findings before archiving (see Decisions).
+- 2026-12-14: Owner requirement recorded: the search box's web-search
+  fallback (PLAN.md line 48: Enter opens the first match "or else a web
+  search") must use the owner's SearXNG instance (`SEARXNG_URL` env var,
+  supplied via `.env.local`, never read into the repo). Approved behaviour
+  when the URL is unset: Enter-with-no-match does nothing (no third-party
+  requests). To be implemented as OpenSpec change `phase-05b-searxng-search`
+  after phase 5 is archived.
 
 ## Decisions
 
@@ -274,6 +294,97 @@ change and commits. This file records decisions, deviations, proposals and block
     transport does not linger keep-alive sockets.
   - design.md/NOTES.md corrected: each checker applies its own timeout; the
     scheduler only parses and passes it.
+
+### Phase 5 (electricity)
+
+- **Stale interpretation (§6 is ambiguous; simplest sensible one chosen):**
+  the panel is stale ⟺ the latest stored slot's end (`starts_at` + 15 min) is
+  at or before `now + 2 h` — price coverage is about to run out or has run
+  out. A successful fetch extends coverage into tomorrow, so a healthy
+  fetcher is never stale; the indicator's tooltip says the fetcher may be
+  failing. No rows in the panel's today→tomorrow query window (e.g. a
+  fetcher dead for more than a day — the chart could not render anyway)
+  renders "no data" rather than "stale". Pure function
+  `electricity.IsStale(latestSlotEndsAt, now)`; the 2 h window is a constant.
+- **Classification labels:** the §6 classes render as the text labels
+  "cheap" (green), "normal" (yellow), "expensive" (red), "negative" (cyan);
+  the class name IS the label (`Class.Label()`), and a test enforces every
+  class carries a non-empty one next to its colour. Negative is checked
+  first, so a negative price is always cyan even below `cheap_below`.
+- **Classification boundaries are inclusive:** "at/below `cheap_below`" is
+  cheap (≤), "at/above `expensive_above`" is expensive (≥) — §6 does not say
+  which side the thresholds fall on; the task wording settles it.
+- **Cheapest-window short-data choice:** a duration with no full contiguous
+  run of 15-minute slots inside the next 24 h renders "—" — the panel never
+  invents a partial window. Runs must be contiguous in absolute time (a gap
+  in the data is never bridged); ties keep the earliest run. Current price =
+  the slot containing now; a data gap shows "—" and the stale indicator
+  explains it.
+- **SVG helper location (§4):** `internal/web/svg.go` — a single `SVGDoc(width,
+  height, body)` wrapper producing a responsive `<svg viewBox>` around
+  caller-built, numbers-only geometry (documented: the result is
+  `template.HTML`, so the body must never contain user text). The electricity
+  bar chart itself lives in `internal/electricity/panel.go` (its colours,
+  baseline and markers are price-specific); phase 7's WAN area chart and
+  latency sparkline reuse `SVGDoc`. No phase-7 charts built now.
+- **`links.Register` signature change:** third parameter is now
+  `*config.Config` instead of `[]config.Check` — the index needs the
+  electricity settings and timezone too, and phase 6 will need the MikroTik
+  config; one signature now instead of one per phase.
+- **Compose electricity URL:** `http://mockapi:8081/TodayAndDayForward`, the
+  phase-6 mockapi target (§10). Until phase 6 adds that service the fetch
+  fails harmlessly (a logged DNS error every 30 min, cached data untouched)
+  and the panel shows "no data", so `./build.sh up` stays healthy. The real
+  api.spot-hinta.fi is not used for local testing (§2).
+- **`_ "time/tzdata"` imported by `internal/electricity`** so
+  `Europe/Helsinki` resolves in the distroless runtime image (no system
+  zoneinfo) and in the test binaries; stdlib only, no new dependencies.
+- **Displayed price computed in Go, not stored:** `electricity_prices` keeps
+  `PriceNoTax` ×1000 (EUR/MWh, no VAT); the panel computes
+  `price_eur_kwh × (1 + vat_percent/100) × 100 + margin_c_per_kwh` so a
+  config change re-prices the whole history. The API's `PriceWithTax` is
+  ignored.
+- **DST fixtures generated from code** (§0: no literal timestamps): a test
+  helper starts at local midnight in Europe/Helsinki and advances 15 minutes
+  until the next local midnight, so the 96/92/100 slot counts fall out of
+  the calendar; the parse fixture's `DateTime` strings are formatted from
+  `time.Time` at runtime, with winter (+02:00) and summer (+03:00) offsets to
+  prove instants survive the offset notation.
+- **One panel query:** `store.PricesBetween` over `[today 00:00, today+2d
+  00:00)` in the display timezone covers the chart, today's stats and the
+  24 h windows in one round trip; `PanelData` slices it in Go.
+- **Chart is index-based** (equal-width bars, one per slot): slots are
+  exactly 15 minutes apart in absolute time, so index and time layout agree
+  — including on the fall-back day, where a wall-clock hour repeats but the
+  instants stay distinct and ordered. Negative bars grow below a zero
+  baseline; bar colours come from CSS classes (`.bar.cheap { fill:
+  var(--green) }` …) because SVG `fill` attributes cannot use `var()`; no
+  colour literals outside `:root` (TestTheme green).
+- **Placeholder text** now reads "Internet, wifi and router panels arrive in
+  later phases." (electricity moved from the promise to the page).
+- **Phase-4 test flake fixed** (surfaced by the extra parallel DB load of
+  the phase-5 tests): `TestSchedulerRunsAndStopsOnCancel` counted results a
+  fixed 150 ms after `cancel()`, but a check run already in flight commits
+  its result shortly after cancellation (the insert started with a live
+  context) — it grew 6→7, one row, not the ~6 a live scheduler would add.
+  The test now waits for the counts to settle (poll until stable, then a
+  final 300 ms quiet window) before asserting no new results; verified with
+  `-count=5`. No production code changed.
+- **Review fixes (orchestrator, before archive; verdict was PASS):**
+  - DB tests now skip cleanly without `DATABASE_URL` instead of panicking on
+    the nil pool: a `requireDB(t)` guard in `internal/electricity` and
+    `internal/checks` (the flaw was inherited by both from the same
+    TestMain pattern; `internal/links` already behaved correctly).
+  - The electricity fetcher no longer uses `http.DefaultClient` (which
+    follows redirects): a client with `CheckRedirect: ErrUseLastResponse`
+    strictly GETs only the configured URL, matching the phase-4 checkers.
+  - NOTES stale-rule wording corrected: "no data" applies when the
+    panel's today→tomorrow query window has no rows (a fetcher dead for
+    over a day), not only when the table is empty.
+  - Accepted as-is (reviewer's own precedent analysis): synthetic clock
+    hours in pure-function test anchors (e.g. `time.Date(2026, 6, 15, 12, …)`)
+    carry no real-world time information, matching the pattern already
+    committed in phase 4 and in PLAN.md §6 itself.
 
 ## Proposed
 

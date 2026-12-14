@@ -56,7 +56,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testMux = http.NewServeMux()
-	Register(testMux, testPool, nil)
+	Register(testMux, testPool, &config.Config{})
 	code := m.Run()
 	testPool.Close()
 	cleanup()
@@ -686,7 +686,7 @@ func TestVendoredSortableServed(t *testing.T) {
 	// app's own origin under /static/vendor/ — check through a mux wired
 	// like main.go wires it (web.NewMux provides /static/).
 	mux := embedweb.NewMux(nopPinger{})
-	Register(mux, testPool, nil)
+	Register(mux, testPool, &config.Config{})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/vendor/sortable/sortable.min.js", nil))
 	if rec.Code != http.StatusOK {
@@ -714,9 +714,9 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	// from the configured checks; a check without results yet shows an
 	// unknown dot.
 	mux := http.NewServeMux()
-	Register(mux, testPool, []config.Check{
+	Register(mux, testPool, &config.Config{Checks: []config.Check{
 		{Name: "Database", Type: "tcp", Target: "db:5432", Group: "local", Interval: "30s", Timeout: "5s"},
-	})
+	}})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
