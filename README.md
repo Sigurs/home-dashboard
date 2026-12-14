@@ -59,6 +59,33 @@ non-root user (the image sets `USER 65532`), read-only filesystem, no
 capabilities, no new privileges — the last three come from the run flags
 above, not from the image itself.
 
+### Owner's local deployment (compose)
+
+`compose.deploy.yaml` + `config.deploy.yaml` run the dashboard against the
+REAL MikroTik router, the owner's SearXNG instance and the real spot-price
+API — no mockapi. They are a separate stack from the test one above: its
+own data volume and image tag, and it binds the same host port 8080, so run
+one stack at a time.
+
+Secrets live in the gitignored `.env.local` (`MIKROTIK_URL`,
+`MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL`);
+source it yourself, then:
+
+```
+set -a; . ./.env.local; set +a
+./build.sh deploy        # up -d --build  → http://localhost:8080
+./build.sh deploy-down   # stop
+```
+
+`./build.sh deploy` warns (without printing values) if the MikroTik
+variables are unset. Two things to know:
+
+- `MIKROTIK_URL` must be the host only, with NO `/rest` suffix (e.g.
+  `https://192.168.88.1`) — the client appends `/rest/...` itself.
+- `config.deploy.yaml` sets `insecure_skip_verify: true` because home
+  routers usually ship a self-signed certificate. For real verification,
+  set it to `false` and point `ca_file` at your router's CA.
+
 ## Configuration
 
 `config.yaml` keys, with the defaults `internal/config` applies when a key
@@ -114,6 +141,8 @@ Each `checks` entry:
 | `logs` | follow the compose logs. |
 | `smoke` | `up`, wait for `/healthz` (120 s budget), run the five PLAN.md §10 checks with curl against localhost, then `down` — even when a check fails. Each check prints PASS/FAIL. |
 | `all` | `lint test image scan smoke`, in order; stops at the first failure. |
+| `deploy` | the owner's local deployment (`compose.deploy.yaml` — real router + SearXNG, no mockapi). Source `.env.local` first; warns if the MikroTik variables are unset. |
+| `deploy-down` | stop the deployment stack. |
 
 ## The about page and licenses
 

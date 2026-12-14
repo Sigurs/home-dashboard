@@ -874,6 +874,44 @@ change and commits. This file records decisions, deviations, proposals and block
   build.sh table gained the three commands; the "(scan, smoke and all
   arrive in later phases)" note is gone from both.
 
+### Post-plan: owner local deployment (after phase 9, at the owner's request)
+
+Not a PLAN phase and not an OpenSpec change — an owner-requested addition
+like 05b, recorded here. The owner asked for a local deployment to test
+with their real MikroTik and SearXNG.
+
+- **Files**: `compose.deploy.yaml` + `config.deploy.yaml` (db + dashboard
+  only, NO mockapi: the dashboard talks to the real router, the owner's
+  SearXNG and the real api.spot-hinta.fi), plus `build.sh deploy` /
+  `deploy-down` and a README section. The two YAMLs carry NO secrets —
+  every value is a `${VAR}` the config expands from the dashboard's
+  environment, passed through by compose from the host environment. The
+  owner sources `.env.local` themselves (`set -a; . ./.env.local; set +a`);
+  no secret ever passes through the agent or a committed file.
+- **Decisions**:
+  - Separate image tag (`home-dashboard:deploy`) and separate data volume
+    (`db-data-deploy`) so the owner's real data stays apart from the test
+    stack's mock data (same compose project → same volume prefix).
+  - Both stacks bind host port 8080 — run one at a time (recorded in the
+    README and the owner checklist).
+  - `insecure_skip_verify: true` in `config.deploy.yaml`: home routers
+    usually ship a self-signed certificate, so verification is off for
+    this local test deployment. The file comments say how to switch to
+    `ca_file` for real verification (ca_file wins when both set, phase 6).
+  - `MIKROTIK_URL` must be host-only with NO `/rest` suffix (the client
+    appends `/rest/...` itself) — documented in the file, the README and
+    the owner checklist.
+  - `build.sh deploy` WARNs (never prints values) when the MikroTik
+    variables are unset instead of aborting: the page degrades gracefully
+    (router panels empty), and an abort would be heavier than the problem.
+  - The checks list ships one self-check (always up) plus commented
+    examples; the owner adapts targets to their LAN.
+  - The deployment was verified end to end with DUMMY environment values
+    (never the owner's): the stack builds, starts, serves `/` and `/about`,
+    and the router panels degrade as expected when the dummy router URL is
+    unreachable; then it was stopped and the test volume removed so the
+    owner starts from a clean database.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

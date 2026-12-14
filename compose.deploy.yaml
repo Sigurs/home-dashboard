@@ -1,0 +1,68 @@
+# Owner's local deployment (added after phase 9 at the owner's request —
+# not part of the PLAN.md §10 test stack). Unlike compose.yaml there is no
+# mockapi: the dashboard talks to the owner's REAL MikroTik router and
+# SearXNG instance, and the real spot-price API.
+#
+# Secrets come from the host environment — source .env.local first:
+#   set -a; . ./.env.local; set +a
+#   podman-compose -f compose.deploy.yaml up -d --build
+# Never put real values in this file or in config.deploy.yaml; the config
+# expands ${VAR} from the dashboard's environment at startup.
+#
+# The dummy DB password protects nothing (PLAN.md §0). A separate volume
+# and image tag keep this stack's data apart from the ./build.sh test
+# stack's mock data; both bind host port 8080, so run one stack at a time.
+services:
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    image: home-dashboard:deploy
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config.deploy.yaml:/config.yaml:ro
+    environment:
+      # Passed through from the host environment (the owner sources
+      # .env.local). Unset → empty → config.deploy.yaml's ${VAR} expands
+      # to "" (no web search; router panels degrade, page still works).
+      SEARXNG_URL: ${SEARXNG_URL:-}
+      MIKROTIK_URL: ${MIKROTIK_URL:-}
+      MIKROTIK_USERNAME: ${MIKROTIK_USERNAME:-}
+      MIKROTIK_PASSWORD: ${MIKROTIK_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Distroless has no curl, so the binary checks itself (§6).
+    healthcheck:
+      test: ["CMD", "/dashboard", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Same hardening as the test stack (§10). distroless nonroot = 65532.
+    read_only: true
+    user: "65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  db:
+    image: postgres:18-alpine@sha256:21972f924ebcc8ab732377382b38f1c8e192ec060c4a6e52fe6f593ee9b52272
+    environment:
+      # Dummy password, local use only (PLAN.md §0).
+      POSTGRES_PASSWORD: dashboard
+    volumes:
+      # Separate volume: the owner's real data stays apart from the test
+      # stack's mock data (same compose project → same volume prefix, so
+      # the name must differ from compose.yaml's db-data).
+      - db-data-deploy:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  db-data-deploy:

@@ -1,0 +1,40 @@
+# Owner's local deployment config (real router + real SearXNG; added after
+# phase 9 at the owner's request). Every secret is a ${VAR} expanded from
+# the dashboard's environment at startup (PLAN.md §9 cross-cutting) —
+# compose.deploy.yaml passes them through from the host environment, so
+# this file never holds real values.
+listen: ":8080"
+# Dummy password, local use only (PLAN.md §0); matches compose.deploy.yaml.
+database_url: "postgres://postgres:dashboard@db:5432/postgres?sslmode=disable"
+timezone: "Europe/Helsinki"
+# The owner's SearXNG instance (phase-05b web-search fallback).
+websearch_url: "${SEARXNG_URL}"
+mikrotik:
+  # The owner's router API base URL — host only, NO /rest suffix (the
+  # client appends /rest/... itself), e.g. https://192.168.88.1
+  base_url: "${MIKROTIK_URL}"
+  user: "${MIKROTIK_USERNAME}"
+  password: "${MIKROTIK_PASSWORD}"
+  # Home routers usually ship a self-signed certificate, so verification
+  # is OFF for this local test deployment. For real verification, set
+  # insecure_skip_verify: false and point ca_file at your router's CA
+  # (ca_file wins when both are set — recorded in NOTES.md, phase 6).
+  insecure_skip_verify: true
+  # Adjust to your router if the WAN interface or wifi source differs.
+  wan_interface: "ether1"
+  wifi_source: "wifi"        # wifi | wireless | capsman
+  poll_interval: "10s"
+electricity:
+  # The real spot-price API (the mockapi double is test-stack only, §2).
+  url: "https://api.spot-hinta.fi/TodayAndDayForward"
+  vat_percent: 25.5
+  margin_c_per_kwh: 0
+  cheap_below: 5.0
+  expensive_above: 15.0
+  windows: ["1h", "3h"]
+# A self-check that always works, so the checks panel is exercised.
+# Add your own LAN checks here, e.g.:
+#   - {name: "NAS web", type: http, target: "https://nas.lan", group: "servers"}
+#   - {name: "NAS ssh", type: ssh,  target: "nas.lan:22",      group: "servers"}
+checks:
+  - {name: "Dashboard", type: http, target: "http://127.0.0.1:8080/healthz", expect_status: 200, group: "local"}

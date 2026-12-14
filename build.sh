@@ -37,6 +37,9 @@ usage: ./build.sh <command>
   logs   follow the compose logs
   smoke  up, wait for /healthz, run the five PLAN.md §10 checks, then down
   all    lint test image scan smoke, in order
+  deploy owner's local deployment (compose.deploy.yaml: real router +
+         SearXNG — source .env.local first); up -d --build
+  deploy-down  stop the deployment stack
 EOF
 }
 
@@ -110,6 +113,27 @@ cmd_down() {
 
 cmd_logs() {
 	"$COMPOSE" logs -f
+}
+
+# The owner's local deployment (compose.deploy.yaml + config.deploy.yaml —
+# the real router and SearXNG, not the PLAN's mockapi test stack). Secrets
+# come from the HOST environment: the owner sources .env.local first, and
+# compose passes the variables through. Warn (never print values) when the
+# router variables are missing — the page still works, the router panels
+# just have nothing to show.
+cmd_deploy() {
+	local var
+	for var in MIKROTIK_URL MIKROTIK_USERNAME MIKROTIK_PASSWORD; do
+		if [ -z "${!var:-}" ]; then
+			echo "deploy: warning: $var is unset — source .env.local first:" >&2
+			echo "  set -a; . ./.env.local; set +a" >&2
+		fi
+	done
+	"$COMPOSE" -f compose.deploy.yaml up -d --build
+}
+
+cmd_deploy_down() {
+	"$COMPOSE" -f compose.deploy.yaml down
 }
 
 # smoke_check <label> <function>: run one smoke check and print its
@@ -291,6 +315,8 @@ case "$cmd" in
 	logs) cmd_logs ;;
 	smoke) cmd_smoke ;;
 	all) cmd_all ;;
+	deploy) cmd_deploy ;;
+	deploy-down) cmd_deploy_down ;;
 	*)
 		usage
 		exit 1
