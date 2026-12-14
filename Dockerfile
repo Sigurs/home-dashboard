@@ -14,6 +14,7 @@ COPY . .
 # -s -w to drop debug info. Version injection (-ldflags -X …about.Version)
 # arrives with the about page in phase 8.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/dashboard ./cmd/dashboard
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/mockapi ./cmd/mockapi
 
 # Runtime stage: digest pinned at first pull (recorded in NOTES.md).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS dashboard
@@ -22,4 +23,10 @@ USER 65532
 EXPOSE 8080
 ENTRYPOINT ["/dashboard"]
 
-# A `mockapi` target (same base, different binary) is added in phase 6.
+# The local test double (phase 6, §10): same pinned base, same hardening,
+# different binary and port.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS mockapi
+COPY --from=build /out/mockapi /mockapi
+USER 65532
+EXPOSE 8081
+ENTRYPOINT ["/mockapi"]

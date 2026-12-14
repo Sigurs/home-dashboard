@@ -1,5 +1,5 @@
 # Local testing stack (PLAN.md §10). Dummy credentials are inline — they
-# protect nothing (PLAN.md §0). The `mockapi` service arrives in phase 6.
+# protect nothing (PLAN.md §0).
 services:
   dashboard:
     build:
@@ -26,6 +26,21 @@ services:
       retries: 3
       start_period: 10s
     # Hardening (§10). distroless nonroot runs as 65532.
+    read_only: true
+    user: "65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # The phase-6 test double: fake MikroTik REST API + fake spot-price API
+  # (PLAN.md §2). No published port — it lives on the project network only,
+  # and the dashboard reaches it as http://mockapi:8081.
+  mockapi:
+    build:
+      context: .
+      target: mockapi
+    image: home-dashboard-mockapi:local
     read_only: true
     user: "65532"
     cap_drop:

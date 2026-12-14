@@ -65,6 +65,22 @@ change and commits. This file records decisions, deviations, proposals and block
   URL is only rendered into the page) → `data-websearch="http://127.0.0.1:9"`
   rendered, then `down` clean. OpenSpec change `phase-05b-searxng-search`
   ready for review and archive.
+- 2026-12-14: Phase 6 (MikroTik: REST client, poller, mockapi, four panels,
+  new devices) implemented and its check passed: `build.sh lint`, `test`
+  (rate maths incl. counter-reset skip + retained last good rate, lease
+  join / name resolution / sort / count, new-device rule + ack flow 303 /
+  cross-origin 403 / unknown 404 / bad format 400, unreachable router keeps
+  the page at 200 with the remembered error, public IP + health parsing incl.
+  raw byte-string memory and the variable temperature name, mockapi
+  electricity endpoint parses with the phase-5 fetcher + counters rise
+  between reads, one wan_samples minute row with the running average,
+  migration 002 + devices.address), `image` (dashboard 18 MiB + mockapi
+  10 MiB, both under 30 MB), `up` → `/` 200 with all four panels populated
+  from mockapi (rates ≈100.0/10.0 Mbit/s, public IP, wifi table sorted with
+  count, health with temperature, 3 new devices), curl same-origin ack →
+  303 and the device leaves the list, evil Origin → 403, `/healthz` 200 →
+  `down` clean. OpenSpec change `phase-06-mikrotik` ready for review and
+  archive.
 
 ## Decisions
 
@@ -441,6 +457,101 @@ change and commits. This file records decisions, deviations, proposals and block
   (podman-compose only auto-reads `.env`, which does not exist here). The
   value is only rendered into the page — nothing server-side fetches it.
 
+### Phase 6 (MikroTik)
+
+- **Field reference wins over PLAN.md.** `/tmp/opencode/mikrotik-rest-fields.md`
+  (verified against a real RouterOS 7) corrects the plan's guesses; every
+  correction is applied in `internal/mikrotik/client.go` and covered by
+  tests:
+  - `/rest/system/resource` values are ALL strings, memory as raw
+    byte-count strings ("687116288"), not the plan's "123.4Mi" form — the
+    panel renders them human-readable (`formatBytes`).
+  - DHCP dynamic leases carry the assigned IP in `active-address`; only
+    static leases set `address`. `Lease.AddressForDisplay` tries `address`
+    first, then `active-address`.
+  - The health menu is a `{name, value, type}` list and the temperature
+    entry's NAME varies by device (`temperature`, `cpu-temperature`,
+    `board-temperatureN`, …) — matched by `strings.Contains(lower(name),
+    "temperature")`, never a fixed name; absent → the row is omitted. Some
+    boards answer a single object instead of a list — decoded to no entries.
+  - Registration-table signal fields differ per `wifi_source`: `signal`
+    (wifi), `signal-strength` (wireless — parsed defensively: plain dBm or a
+    composite object with `strength`), `tx-signal`/`rx-signal` (capsman).
+    Recorded choice: capsman uses **rx-signal** (the signal of the frames
+    the client sends toward the AP).
+  - Interface/address replies are arrays; every REST value is a string, but
+    counters accept JSON numbers too (`flexInt`) since the reference shows
+    both.
+- **wan_samples bucketing** (recorded): the bucket key is
+  `sampledAt.UTC().Truncate(time.Minute)`; every cycle with a valid rate
+  upserts the current minute's row as the RUNNING AVERAGE of the rates seen
+  in it (sum/count under the poller mutex). One row per minute, deterministic,
+  testable without a controlled clock. Retention (phase 2) already prunes it.
+- **Counter reset** (recorded): a counter that went DOWN skips the sample —
+  no row, no negative rate — and the last good rate is RETAINED in memory
+  for the live display; the baseline still updates, so the next cycle rates
+  again. First cycle only establishes the baseline (rates show "—").
+- **`devices.address` via migration 002** (`ALTER TABLE devices ADD COLUMN
+  address text`): the §5 schema has no address column but the new-devices
+  panel shows one; additive, harmless if rolled back. Migration version is
+  now 2; `TestMigrateFreshAndIdempotent` updated accordingly.
+- **Device upsert never clobbers**: `INSERT … ON CONFLICT (mac) DO UPDATE`
+  touches only `last_seen`, `hostname` and `address` (COALESCE over NULLIF,
+  so empty lease fields keep stored values); `acknowledged` and `first_seen`
+  are never written by an upsert. MACs are normalized (trim + lowercase) on
+  the way in, so joins and the ack route are case-insensitive.
+- **New device rule**: `NOT acknowledged AND first_seen > now() - 7 days`
+  (PLAN.md §6), newest first.
+- **Ack route**: `POST /api/devices/{mac}/ack`, wrapped in the existing
+  `http.CrossOriginProtection` (cross-origin → 403), MAC format validated
+  (bad → 400), unknown MAC → 404, success → 303 PRG to `/`. A plain HTML
+  form — no JS, app.js stays at 139 lines (budget test green).
+- **Unreachable router degrades**: the poller keeps the last error in memory;
+  the four panels show "router unreachable" with it while the rest of the
+  page renders 200. Only a panel DATABASE failure returns an error (logged,
+  panels render "Router data unavailable."). `links.Register` gained a
+  fourth parameter `*mikrotik.Poller` (the phase-5 note: one signature that
+  evolves per phase); nil = the poller never started.
+- **Fixtures package as single source of truth**: `internal/mikrotik/fixtures`
+  is a library (cmd packages are not importable), served by `cmd/mockapi`
+  in compose AND by `httptest` in the tests. WAN byte counters rise with
+  `time.Since(handler start)` at fixed rates (rx 100 Mbit/s, tx 10 Mbit/s)
+  so rates move between polls; prices are generated at request time around
+  "today" in Europe/Helsinki (192 × 15-min slots, sinusoidal, RFC3339 with
+  real offsets) — no committed wall-clock literals (§0). Public IP is
+  TEST-NET-3 (203.0.113.42). Query filters (`name`, `interface`) are
+  accepted but not enforced (recorded: keeps the double small).
+- **mockapi auth** (recorded): ANY credentials are accepted as long as a
+  Basic auth header is PRESENT (401 + `WWW-Authenticate` otherwise) — proves
+  the client sends the header while the double stays credential-free.
+  `config.compose.yaml` uses the dummy pair `dashboard`/`dummy`; the service
+  has no published port (compose network only).
+- **compose poll interval "5s"** (recorded): short so the local demo shows
+  moving rates; the real default stays 10s.
+- **TLS config order**: `ca_file` WINS when both it and
+  `insecure_skip_verify` are set (an explicit CA is the more specific
+  intent); the CA pool is system roots PLUS the file.
+- **Uptime formatting**: the raw RouterOS duration ("1d7h44m20s") renders
+  "1d 7h 44m" — seconds dropped once days/weeks are present; unparseable →
+  shown as-is. Pure function, table-tested.
+- **README started** with the MikroTik read-only-user section (the two
+  RouterOS commands from PLAN.md §6, marked "check against the docs");
+  phase 8 covers the rest (setup, config reference, build.sh usage).
+- **Review fixes (orchestrator, before archive; verdict was PASS):**
+  - Corrected the OpenSpec artifacts to match the shipped code: the
+    `PanelData` signature is `(ctx, pool, poller)` — cfg rides on the
+    poller — not `(ctx, pool, poller, cfg)` (design.md, proposal.md,
+    tasks.md 5.1); and the device-upsert SQL snippet now shows the real
+    `address = COALESCE(NULLIF(EXCLUDED.address,''), devices.address)`
+    (the old `address = EXCLUDED.address` would have clobbered a stored
+    address with NULL on an empty lease).
+  - Added `TestSignalText`, a table test of the pure signal renderer covering
+    every shape the field reference allows — plain string, bare number, and
+    the RouterOS 7.26 wireless composite `{"strength":…,"rate":…}` object
+    (the branch a real 7.26 router hits, previously only reachable via the
+    fixtures' plain-string shape). The lower-value `Health` single-object
+    branch was left as-is per the reviewer's own prioritisation.
+
 ## Proposed
 
 - (dependencies the plan does not allow; with the workaround used)
@@ -455,4 +566,19 @@ change and commits. This file records decisions, deviations, proposals and block
 
 ## Owner must check by hand
 
-- (filled at end of run)
+- **Real-router check (phase 6).** Everything MikroTik was tested against
+  the mockapi fixtures, never a real router. To check against yours:
+  1. Create the read-only user on the router (README.md — the two commands
+     are marked "check against the docs").
+  2. `cp config.example.yaml config.yaml` and set `mikrotik.base_url` and
+     `mikrotik.user` (password via the env var the example names). With a
+     self-signed certificate set `insecure_skip_verify: true` or `ca_file`.
+     Set `wifi_source` to what your router actually runs (`wifi`,
+     `wireless` or `capsman`).
+  3. `set -a; . ./.env.local; set +a` then run the dashboard (or
+     `./build.sh up` with the real values in `config.compose.yaml`).
+  4. Confirm on the page: Internet rates non-zero and moving, public IP
+     yours, wifi rows named and sorted, health model/version/uptime/
+     temperature present, and one `mikrotik poll ok=true` log line per
+     cycle. If a panel shows "—", the field reference may need another
+     look at your RouterOS version's answers.

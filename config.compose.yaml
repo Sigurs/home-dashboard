@@ -7,16 +7,24 @@ timezone: "Europe/Helsinki"
 # passed through from the host environment by compose.yaml. Unset → empty →
 # the page has no web-search target (Enter with no match does nothing).
 websearch_url: "${SEARXNG_URL}"
-# Points at the phase-6 mockapi (§10). Until phase 6 adds that service the
-# fetch fails harmlessly (a logged DNS error every 30 min) and the panel
-# shows "no data" — `./build.sh up` stays healthy. The real api.spot-hinta.fi
-# is not used for local testing (§2).
+# Points at the phase-6 mockapi (§10): the fake spot-price API. The real
+# api.spot-hinta.fi is not used for local testing (§2).
 electricity:
   url: "http://mockapi:8081/TodayAndDayForward"
+# The mockapi's fake MikroTik REST API (phase 6). Dummy credentials — the
+# double accepts any as long as a Basic auth header is present; they protect
+# nothing (PLAN.md §0). The 5 s poll interval is short so the local demo
+# shows moving rates (recorded in NOTES.md).
+mikrotik:
+  base_url: "http://mockapi:8081"
+  user: "dashboard"
+  password: "dummy"
+  wan_interface: "ether1"
+  wifi_source: "wifi"
+  poll_interval: "5s"
 # Local checks (PLAN.md §6): the tcp check exercises the tcp checker against
 # the db service, the http check the http checker against this dashboard's
-# own /healthz. The mockapi arrives in phase 6, so nothing points at it yet;
-# these two are up, which keeps `./build.sh up` healthy.
+# own /healthz. Both are up, which keeps `./build.sh up` healthy.
 checks:
   - {name: "Database", type: tcp, target: "db:5432", group: "local"}
   - {name: "Dashboard health", type: http, target: "http://127.0.0.1:8080/healthz", expect_status: 200, group: "local"}

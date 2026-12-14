@@ -30,13 +30,20 @@ from the embedded template with the data from the database: the short-link top
 bar (with add control, search box, edit-mode toggle and about placeholder),
 the bookmark groups with their bookmarks, the server-rendered status checks
 panel (one row per configured check: status dot, name, last latency, 24 h
-uptime %; grouped by the check's optional `group` field), and the
+uptime %; grouped by the check's optional `group` field), the
 server-rendered electricity panel (current price with its classification
 label, today's average/min/max, the today+tomorrow SVG price chart and the
 cheapest windows; "no data" or a degradation message when no prices are
-stored or the panel's queries fail). Editing controls SHALL be plain HTML
+stored or the panel's queries fail), and the four server-rendered MikroTik
+panels (Internet rates + public IP, wifi clients table, router health, new
+devices with acknowledge buttons; "router unreachable" with the last error
+when the poller cannot reach the router, and a degradation message when the
+panels' database queries fail). The 24 h WAN area chart slot stays marked
+with a template comment for phase 7. Editing controls SHALL be plain HTML
 forms so that creating, editing and deleting entries works with JavaScript
 disabled; search filtering and drag-and-drop reordering require JavaScript.
+The acknowledge buttons are plain form POSTs, so acknowledging a device also
+works without JavaScript.
 
 #### Scenario: index page is served
 
@@ -62,11 +69,26 @@ disabled; search filtering and drag-and-drop reordering require JavaScript.
 - **AND** the page no longer lists electricity among the panels that "arrive
   in later phases"
 
+#### Scenario: router panels are present
+
+- **WHEN** the index page is rendered
+- **THEN** the body contains the Internet, wifi clients, router health and
+  new-devices sections
+- **AND** the page no longer lists internet, wifi or router panels among the
+  ones that "arrive in later phases"
+
 #### Scenario: a failed price fetch does not break the page
 
 - **WHEN** the price fetcher fails or the electricity panel's queries fail
 - **THEN** `GET /` still returns 200 and the electricity section degrades
   (stale cached data, "no data" or a degradation message)
+
+#### Scenario: an unreachable router does not break the page
+
+- **WHEN** the MikroTik router is unreachable or the router panels' database
+  queries fail
+- **THEN** `GET /` still returns 200 and the router sections degrade ("router
+  unreachable" with the last error, or an unavailable message)
 
 #### Scenario: page works without JavaScript
 

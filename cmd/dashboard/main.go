@@ -16,6 +16,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/links"
+	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/web"
 )
@@ -101,8 +102,12 @@ func run(configPath string) {
 	// stops it between fetch cycles (§6).
 	electricity.Start(ctx, pool, cfg)
 
+	// The router poller shares the same context (§6): cancelling ctx stops
+	// it between poll cycles.
+	poller := mikrotik.Start(ctx, pool, cfg)
+
 	mux := web.NewMux(pool)
-	links.Register(mux, pool, cfg)
+	links.Register(mux, pool, cfg, poller)
 
 	srv := &http.Server{
 		Addr:    cfg.Listen,

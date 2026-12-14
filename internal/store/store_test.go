@@ -93,16 +93,25 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 			t.Errorf("table %s missing after Migrate (n=%d, err=%v)", table, n, err)
 		}
 	}
-	if v := migrationVersion(t, ctx, pool); v != 1 {
-		t.Errorf("version after first Migrate = %d, want 1", v)
+	// Migration 002 added devices.address for the new-devices panel.
+	var n int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM information_schema.columns WHERE table_name = 'devices' AND column_name = 'address'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Error("devices.address column missing after Migrate")
+	}
+	if v := migrationVersion(t, ctx, pool); v != 2 {
+		t.Errorf("version after first Migrate = %d, want 2", v)
 	}
 
 	// Second run: nothing changes.
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if v := migrationVersion(t, ctx, pool); v != 1 {
-		t.Errorf("version after second Migrate = %d, want 1 (idempotent)", v)
+	if v := migrationVersion(t, ctx, pool); v != 2 {
+		t.Errorf("version after second Migrate = %d, want 2 (idempotent)", v)
 	}
 }
 

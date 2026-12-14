@@ -19,7 +19,7 @@ usage: ./build.sh <command>
   tidy   go mod tidy — the only command that writes to the project
   lint   gofmt -l and go vet in the golang container
   test   go test -race -count=1 ./... via the compose test profile
-  image  build the dashboard image; fail if it is >= 30 MB
+  image  build the dashboard and mockapi images; fail if dashboard is >= 30 MB
   up     compose up -d --build
   down   compose down
   logs   follow the compose logs
@@ -65,6 +65,16 @@ cmd_image() {
 	local size
 	size=$("$CONTAINER" image inspect --format "{{.Size}}" "$tag")
 	echo "image $tag: $((size / 1024 / 1024)) MiB ($size bytes)"
+	if [ "$size" -ge $((30 * 1024 * 1024)) ]; then
+		echo "image is $size bytes, at or above the 30 MiB limit" >&2
+		exit 1
+	fi
+
+	# The mockapi test double (phase 6) gets the same budget check.
+	local mocktag="home-dashboard-mockapi:$(cat VERSION)"
+	"$CONTAINER" build --target mockapi -t "$mocktag" .
+	size=$("$CONTAINER" image inspect --format "{{.Size}}" "$mocktag")
+	echo "image $mocktag: $((size / 1024 / 1024)) MiB ($size bytes)"
 	if [ "$size" -ge $((30 * 1024 * 1024)) ]; then
 		echo "image is $size bytes, at or above the 30 MiB limit" >&2
 		exit 1

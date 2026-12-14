@@ -214,8 +214,126 @@
 			{{end}}
 		</section>
 
-		<p class="muted placeholder">Internet, wifi and router panels arrive in later
-			phases.</p>
+		{{/* The four router panels (PLAN.md §6). The poller degrades
+		     instead of failing the page: a nil panel means the panel's
+		     database query failed (logged server-side); Unreachable means
+		     the last poll failed and the error is remembered in memory. */}}
+		<section class="panel router-internet" aria-label="Internet">
+			<h2>Internet</h2>
+			{{if not .Mikrotik}}
+			<p class="muted">Router data unavailable.</p>
+			{{else if .Mikrotik.Unreachable}}
+			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+			{{else}}
+			<p class="rate-row">
+				<span class="number" title="download rate">↓ {{.Mikrotik.Internet.RXText}} Mbit/s</span>
+				<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
+				<span class="muted">Public IP <span class="number">{{.Mikrotik.Internet.PublicIP}}</span></span>
+			</p>
+			{{/* The 24 h WAN area chart arrives in phase 7; the
+			     wan_samples rows behind it are written from now on. */}}
+			{{end}}
+		</section>
+
+		<section class="panel router-wifi" aria-label="Wifi clients">
+			<h2>Wifi clients
+				{{if and .Mikrotik (not .Mikrotik.Unreachable)}}<span class="count">({{.Mikrotik.WiFi.Count}})</span>{{end}}
+			</h2>
+			{{if not .Mikrotik}}
+			<p class="muted">Router data unavailable.</p>
+			{{else if .Mikrotik.Unreachable}}
+			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+			{{else}}
+			<table class="wifi-table">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<th>MAC</th>
+						<th>Signal</th>
+						<th>Rate</th>
+						<th>Uptime</th>
+						{{if .Mikrotik.WiFi.HasBand}}<th>Band</th>{{end}}
+					</tr>
+				</thead>
+				<tbody>
+					{{range .Mikrotik.WiFi.Clients}}
+					<tr>
+						<td>{{.Name}}</td>
+						<td class="number muted">{{.MAC}}</td>
+						<td class="number">{{.Signal}}</td>
+						<td class="number">{{.Rate}}</td>
+						<td class="number">{{.Uptime}}</td>
+						{{if $.Mikrotik.WiFi.HasBand}}<td>{{.Band}}</td>{{end}}
+					</tr>
+					{{else}}
+					<tr>
+						<td class="muted" colspan="{{if $.Mikrotik.WiFi.HasBand}}6{{else}}5{{end}}">No wifi clients.</td>
+					</tr>
+					{{end}}
+				</tbody>
+			</table>
+			{{end}}
+		</section>
+
+		<section class="panel router-health" aria-label="Router health">
+			<h2>Router health</h2>
+			{{if not .Mikrotik}}
+			<p class="muted">Router data unavailable.</p>
+			{{else if .Mikrotik.Unreachable}}
+			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+			{{else if not .Mikrotik.Health.HasData}}
+			<p class="muted">No data.</p>
+			{{else}}
+			<dl class="health">
+				<dt>Model</dt>
+				<dd>{{.Mikrotik.Health.Model}}</dd>
+				<dt>RouterOS</dt>
+				<dd class="number">{{.Mikrotik.Health.Version}}</dd>
+				<dt>Uptime</dt>
+				<dd class="number">{{.Mikrotik.Health.UptimeText}}</dd>
+				<dt>CPU load</dt>
+				<dd class="number">{{.Mikrotik.Health.CPUText}}</dd>
+				<dt>Memory</dt>
+				<dd class="number">{{.Mikrotik.Health.MemoryText}}</dd>
+				{{if .Mikrotik.Health.Temperature}}
+				<dt>Temperature</dt>
+				<dd class="number">{{.Mikrotik.Health.Temperature}}</dd>
+				{{end}}
+			</dl>
+			{{end}}
+		</section>
+
+		<section class="panel router-devices" aria-label="New devices">
+			<h2>New devices</h2>
+			{{if not .Mikrotik}}
+			<p class="muted">Router data unavailable.</p>
+			{{else if .Mikrotik.Unreachable}}
+			<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+			{{else if not .Mikrotik.NewDevices}}
+			<p class="muted">No new devices.</p>
+			{{else}}
+			{{/* Collapsible on purpose: the list is usually empty and the
+			     heading count is what matters at a glance. */}}
+			<details>
+				<summary>{{len .Mikrotik.NewDevices}} new device{{if gt (len .Mikrotik.NewDevices) 1}}s{{end}}</summary>
+				<ul class="new-devices">
+					{{range .Mikrotik.NewDevices}}
+					<li>
+						{{if .Hostname}}<span class="device-name">{{.Hostname}}</span>{{else}}<span class="muted">unknown</span>{{end}}
+						<span class="number muted">{{.MAC}}</span>
+						<span class="number">{{.Address}}</span>
+						<span class="muted">{{.FirstSeenText}}</span>
+						{{/* Plain form POST, no JS (§6); CrossOriginProtection
+						     wraps the route. */}}
+						<form method="post" action="/api/devices/{{.MAC}}/ack">
+							<button type="submit">Acknowledge</button>
+						</form>
+					</li>
+					{{end}}
+				</ul>
+			</details>
+			{{end}}
+		</section>
 	</main>
 
 	<script src="/static/vendor/sortable/sortable.min.js"></script>

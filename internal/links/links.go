@@ -19,6 +19,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
+	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/web"
 )
@@ -59,6 +60,7 @@ type pageData struct {
 	Groups       []groupData
 	Checks       []checks.CheckGroup
 	Electricity  *electricity.Panel
+	Mikrotik     *mikrotik.Panel
 	WebSearchURL string // the search box's web-search fallback; empty = none
 }
 
@@ -67,9 +69,10 @@ type pageData struct {
 // requests whose Origin/Sec-Fetch-Site headers say they came from another
 // site, with 403 — the CSRF defence for an unauthenticated LAN app (§6).
 // cfg is the whole configuration: the index renders the status checks and
-// the electricity panel from it (and phase 6 will add the WAN panel).
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg}
+// the electricity panel from it. The poller feeds the four router panels
+// (nil = the poller never started; the panels then show no data yet).
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller) {
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller}
 
 	mux.HandleFunc("GET /{$}", s.index)
 
@@ -90,12 +93,18 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config) {
 	mux.Handle("POST /api/bookmarks/order", s.cop.Handler(http.HandlerFunc(s.orderBookmarks)))
 	mux.HandleFunc("GET /api/export", s.exportJSON)
 	mux.Handle("POST /api/import", s.cop.Handler(http.HandlerFunc(s.importJSON)))
+
+	// The device acknowledge button is a plain form POST (no JS, §6):
+	// PRG — 303 back to the index so the acknowledged device drops out
+	// of the new-devices list on reload.
+	mux.Handle("POST /api/devices/{mac}/ack", s.cop.Handler(http.HandlerFunc(s.ackDevice)))
 }
 
 type server struct {
-	pool *pgxpool.Pool
-	cop  *http.CrossOriginProtection
-	cfg  *config.Config
+	pool   *pgxpool.Pool
+	cop    *http.CrossOriginProtection
+	cfg    *config.Config
+	poller *mikrotik.Poller
 }
 
 // --- index page -----------------------------------------------------------
@@ -135,8 +144,21 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 		elecPanel = nil
 	}
 
+	// The router panels degrade the same way — plus the poller's own
+	// "router unreachable" state, which PanelData renders from memory
+	// instead of failing (§6).
+	var mikrotikPanel *mikrotik.Panel
+	if s.poller != nil {
+		mikrotikPanel, err = mikrotik.PanelData(r.Context(), s.pool, s.poller)
+		if err != nil {
+			slog.Error("mikrotik panel", "err", err)
+			mikrotikPanel = nil
+		}
+	}
+
 	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
-		Checks: checkGroups, Electricity: elecPanel, WebSearchURL: s.cfg.WebSearchURL}
+		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
+		WebSearchURL: s.cfg.WebSearchURL}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
 		for _, b := range bookmarks {
@@ -286,6 +308,32 @@ func (s *server) deleteBookmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	formRedirect(w, r, store.DeleteBookmark(r.Context(), s.pool, id))
+}
+
+// --- device acknowledge -----------------------------------------------------
+
+// ackDevice acknowledges one device (PLAN.md §6): validate the MAC from the
+// path (400 on a bad format — the route is public, so the format check keeps
+// garbage out of the query), answer an unknown MAC with 404, and on success
+// PRG-redirect back to the index so the device leaves the new list. The form
+// in the template is plain HTML; CrossOriginProtection wraps this route.
+func (s *server) ackDevice(w http.ResponseWriter, r *http.Request) {
+	mac := mikrotik.NormalizeMAC(r.PathValue("mac"))
+	if !mikrotik.ValidMAC(mac) {
+		http.Error(w, "bad mac", http.StatusBadRequest)
+		return
+	}
+	ok, err := store.AckDevice(r.Context(), s.pool, mac)
+	if err != nil {
+		slog.Error("ack device", "err", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // --- JSON API ---------------------------------------------------------------

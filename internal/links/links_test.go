@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/mikrotik"
+	"github.com/sigurs/home-dashboard/internal/mikrotik/fixtures"
 	"github.com/sigurs/home-dashboard/internal/store"
 	embedweb "github.com/sigurs/home-dashboard/internal/web"
 	"github.com/sigurs/home-dashboard/web"
@@ -27,8 +29,11 @@ import (
 // around the tests, mirroring the internal/store test pattern.
 
 var (
-	testPool *pgxpool.Pool
-	testMux  *http.ServeMux
+	testPool    *pgxpool.Pool
+	testMux     *http.ServeMux
+	fixtureSrv  *httptest.Server
+	mikrotikCfg *config.Config
+	testPoller  *mikrotik.Poller
 )
 
 func TestMain(m *testing.M) {
@@ -56,9 +61,20 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	testMux = http.NewServeMux()
-	Register(testMux, testPool, &config.Config{})
+	// The router panels read the poller's state; one poll against the
+	// fixtures double populates it (and the devices table) so the index
+	// tests see real panel data. The server lives for the whole run.
+	fixtureSrv = httptest.NewServer(fixtures.Handler())
+	mikrotikCfg = &config.Config{Mikrotik: config.Mikrotik{
+		BaseURL: fixtureSrv.URL, User: fixtures.DummyUser, Password: fixtures.DummyPassword,
+		WANInterface: "ether1", WiFiSource: "wifi", PollInterval: "10s",
+	}}
+	testPoller = mikrotik.NewPoller(testPool, mikrotikCfg)
+	testPoller.PollOnce(context.Background())
+	Register(testMux, testPool, &config.Config{}, testPoller)
 	code := m.Run()
 	testPool.Close()
+	fixtureSrv.Close()
 	cleanup()
 	os.Exit(code)
 }
@@ -101,10 +117,11 @@ func throwawayDatabase(ctx context.Context, dbURL string) (string, func(), error
 	return testURL.String(), cleanup, nil
 }
 
-// resetTables empties the link tables between tests so they stay independent.
+// resetTables empties the link and router tables between tests so they stay
+// independent.
 func resetTables(t *testing.T) {
 	t.Helper()
-	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks"} {
+	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "devices", "wan_samples"} {
 		if _, err := testPool.Exec(context.Background(),
 			"TRUNCATE "+table+" RESTART IDENTITY CASCADE"); err != nil {
 			t.Fatalf("truncate %s: %v", table, err)
@@ -686,7 +703,7 @@ func TestVendoredSortableServed(t *testing.T) {
 	// app's own origin under /static/vendor/ — check through a mux wired
 	// like main.go wires it (web.NewMux provides /static/).
 	mux := embedweb.NewMux(nopPinger{})
-	Register(mux, testPool, &config.Config{})
+	Register(mux, testPool, &config.Config{}, testPoller)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/vendor/sortable/sortable.min.js", nil))
 	if rec.Code != http.StatusOK {
@@ -721,7 +738,7 @@ func TestIndexRendersWebSearchURL(t *testing.T) {
 
 	getIndex := func(cfg *config.Config) string {
 		mux := http.NewServeMux()
-		Register(mux, testPool, cfg)
+		Register(mux, testPool, cfg, nil) // no poller: the router panels render the no-data state
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 		if rec.Code != http.StatusOK {
@@ -747,7 +764,7 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, testPool, &config.Config{Checks: []config.Check{
 		{Name: "Database", Type: "tcp", Target: "db:5432", Group: "local", Interval: "30s", Timeout: "5s"},
-	}})
+	}}, nil) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
