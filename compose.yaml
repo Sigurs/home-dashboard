@@ -10,6 +10,11 @@ services:
       - "8080:8080"
     volumes:
       - ./config.compose.yaml:/config.yaml:ro
+    environment:
+      # phase-05b: pass the owner's SearXNG base URL through from the host
+      # environment (e.g. `SEARXNG_URL=http://… ./build.sh up`); unset →
+      # empty → config.yaml's ${SEARXNG_URL} expands to "" (no web search).
+      SEARXNG_URL: ${SEARXNG_URL:-}
     depends_on:
       db:
         condition: service_healthy

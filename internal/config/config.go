@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"time"
 
@@ -15,12 +16,17 @@ import (
 
 // Config mirrors config.example.yaml (PLAN.md §9).
 type Config struct {
-	Listen      string      `yaml:"listen"`
-	DatabaseURL string      `yaml:"database_url"`
-	Timezone    string      `yaml:"timezone"`
-	Mikrotik    Mikrotik    `yaml:"mikrotik"`
-	Electricity Electricity `yaml:"electricity"`
-	Checks      []Check     `yaml:"checks"`
+	Listen      string `yaml:"listen"`
+	DatabaseURL string `yaml:"database_url"`
+	Timezone    string `yaml:"timezone"`
+	// WebSearchURL is the base URL of the owner's SearXNG instance, used by
+	// the search box's web-search fallback. Optional: empty means "no web
+	// search" (no third-party requests). Set via websearch_url:
+	// "${SEARXNG_URL}" — os.ExpandEnv turns an unset variable into "".
+	WebSearchURL string      `yaml:"websearch_url"`
+	Mikrotik     Mikrotik    `yaml:"mikrotik"`
+	Electricity  Electricity `yaml:"electricity"`
+	Checks       []Check     `yaml:"checks"`
 }
 
 // Mikrotik holds the router connection settings.
@@ -126,6 +132,15 @@ func Load(path string) (*Config, error) {
 func (c *Config) validate() error {
 	if c.DatabaseURL == "" {
 		return errors.New("database_url is required (set the DATABASE_URL environment variable)")
+	}
+	// The optional web-search URL goes into the page and the browser opens
+	// it, so a typo must never become a script URL: http/https only (the
+	// same rule links use for entries, §6).
+	if c.WebSearchURL != "" {
+		u, err := url.Parse(c.WebSearchURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("websearch_url: must be an http or https URL, got %q", c.WebSearchURL)
+		}
 	}
 	if c.Electricity.CheapBelow >= c.Electricity.ExpensiveAbove {
 		return fmt.Errorf("electricity: cheap_below (%g) must be below expensive_above (%g)",

@@ -40,7 +40,9 @@ syncEditClass();
 
 // --- search -------------------------------------------------------------------
 const searchInput = document.getElementById("search");
-const SEARCH_URL = "https://www.google.com/search?q="; // default web search on no match
+// The web-search fallback (the owner's SearXNG base URL) arrives via the
+// template's data-websearch attribute; empty means "no web search".
+const WEBSEARCH_BASE = searchInput.dataset.websearch || "";
 
 function searchableItems() {
   return document.querySelectorAll("[data-search]");
@@ -65,8 +67,11 @@ searchInput.addEventListener("keydown", (ev) => {
   const first = [...searchableItems()].find((el) => !el.hidden && el.querySelector("a[href]"));
   if (first) {
     window.location.href = first.querySelector("a[href]").href;
-  } else if (searchInput.value.trim() !== "") {
-    window.location.href = SEARCH_URL + encodeURIComponent(searchInput.value.trim());
+  } else if (searchInput.value.trim() !== "" && WEBSEARCH_BASE) {
+    // No local match: query the configured SearXNG in a new tab; the
+    // "noopener" feature string leaves the new tab no window.opener.
+    const base = WEBSEARCH_BASE.replace(/\/+$/, ""); // tolerate a trailing slash
+    window.open(base + "/search?q=" + encodeURIComponent(searchInput.value.trim()), "_blank", "noopener");
   }
 });
 

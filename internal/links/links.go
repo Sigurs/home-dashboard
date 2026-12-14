@@ -54,11 +54,12 @@ type groupData struct {
 
 // pageData is the index template's input.
 type pageData struct {
-	Error       string
-	ShortLinks  []store.ShortLink
-	Groups      []groupData
-	Checks      []checks.CheckGroup
-	Electricity *electricity.Panel
+	Error        string
+	ShortLinks   []store.ShortLink
+	Groups       []groupData
+	Checks       []checks.CheckGroup
+	Electricity  *electricity.Panel
+	WebSearchURL string // the search box's web-search fallback; empty = none
 }
 
 // Register adds every link route to mux. Every route that changes data is
@@ -135,7 +136,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
-		Checks: checkGroups, Electricity: elecPanel}
+		Checks: checkGroups, Electricity: elecPanel, WebSearchURL: s.cfg.WebSearchURL}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
 		for _, b := range bookmarks {

@@ -54,6 +54,17 @@ change and commits. This file records decisions, deviations, proposals and block
   when the URL is unset: Enter-with-no-match does nothing (no third-party
   requests). To be implemented as OpenSpec change `phase-05b-searxng-search`
   after phase 5 is archived.
+- 2026-12-14: Phase 05b (SearXNG search fallback) implemented and its check
+  passed: `build.sh lint`, `test` (new config tests: websearch_url parses,
+  unset → "", `${SEARXNG_URL}` expansion end-to-end via `t.Setenv`, non-http
+  schemes rejected; new index-render tests: the search input carries
+  `data-websearch` when configured and empty when not; app.js budget test
+  still green at 139 lines), `image` (17 MiB, under 30 MB), `up` with no
+  `SEARXNG_URL` → `/` 200 + `data-websearch=""`, then `up` with
+  `SEARXNG_URL=http://127.0.0.1:9` exported (dummy, never contacted — the
+  URL is only rendered into the page) → `data-websearch="http://127.0.0.1:9"`
+  rendered, then `down` clean. OpenSpec change `phase-05b-searxng-search`
+  ready for review and archive.
 
 ## Decisions
 
@@ -385,6 +396,50 @@ change and commits. This file records decisions, deviations, proposals and block
     hours in pure-function test anchors (e.g. `time.Date(2026, 6, 15, 12, …)`)
     carry no real-world time information, matching the pattern already
     committed in phase 4 and in PLAN.md §6 itself.
+
+### Phase 05b (SearXNG search fallback)
+
+- **Key name: `websearch_url`** (top level, snake_case like `database_url`
+  and `base_url`). Optional, no default: empty/unset means "no web search".
+- **`os.ExpandEnv` unset-var behaviour verified, not assumed**: Go's
+  `os.ExpandEnv` replaces references to unset variables with the empty
+  string; `internal/config.Load` already documents this and
+  `TestLoadEnvExpansion` proves it for `DATABASE_URL`, and the new
+  `TestLoadWebSearchURL` drives `websearch_url: "${SEARXNG_URL}"` end to
+  end with the variable set (via `t.Setenv`) and unset. So
+  `websearch_url: "${SEARXNG_URL}"` is valid in every case: the URL when
+  set, "" when not.
+- **Validation:** a NON-empty `websearch_url` must parse and be http/https
+  with a host — the phase-3 `store.ValidateEntry` idea, kept as a small
+  inline check in `config.validate` (config must not import store). A
+  `javascript:` URL or a scheme-less typo fails startup naming the key and
+  the value, so it can never reach the page as a script URL.
+- **§9-example deviation (owner-approved):** `config.example.yaml` gains
+  one optional line, `websearch_url: "${SEARXNG_URL}"` with a comment, so
+  it is no longer the exact PLAN.md §9 example. PLAN.md itself is not
+  edited (the orchestrator handles that conversation). `TestExampleConfig`
+  still passes with only the two secret variables set — the unset
+  `SEARXNG_URL` expands to "" (valid). `.env.example` is unchanged:
+  `SEARXNG_URL` is not a secret.
+- **Rendering:** `pageData.WebSearchURL` → `data-websearch="{{…}}"` on the
+  search input, always rendered (empty attribute when unset). html/template
+  does the attribute escaping; nothing is injected into a JS string.
+- **New-tab mechanism: `window.open(url, "_blank", "noopener")`** (the
+  feature-string form), chosen over synthesizing an
+  `<a target=_blank rel=noopener>` click: one line, no DOM churn, and the
+  new tab gets no `window.opener`. app.js trims trailing "/" from the base
+  so both `https://searx.example.com` and `…/` work; the query is
+  `encodeURIComponent`ed. Enter with no match and an empty base does
+  NOTHING (owner rule: no third-party requests).
+- **app.js budget:** 139 lines after the change (was 134), still ≤ 150
+  (`TestAppJSSizeBudget`).
+- **Local-testing plumbing:** `config.compose.yaml` sets
+  `websearch_url: "${SEARXNG_URL}"` and the compose `dashboard` service
+  passes `SEARXNG_URL: ${SEARXNG_URL:-}` through from the host environment
+  (compose interpolates at parse time; unset → empty). This lets
+  `./build.sh up` exercise both paths without ever reading `.env.local`
+  (podman-compose only auto-reads `.env`, which does not exist here). The
+  value is only rendered into the page — nothing server-side fetches it.
 
 ## Proposed
 

@@ -709,6 +709,37 @@ func TestAppJSSizeBudget(t *testing.T) {
 	}
 }
 
+func TestIndexRendersWebSearchURL(t *testing.T) {
+	// phase-05b: the configured web-search URL reaches the page as the
+	// search input's data-websearch attribute; unset → empty attribute
+	// (no web search).
+	resetTables(t)
+	ctx := context.Background()
+	if err := store.SeedIfEmpty(ctx, testPool); err != nil {
+		t.Fatal(err)
+	}
+
+	getIndex := func(cfg *config.Config) string {
+		mux := http.NewServeMux()
+		Register(mux, testPool, cfg)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET / = %d, want 200", rec.Code)
+		}
+		return rec.Body.String()
+	}
+
+	body := getIndex(&config.Config{WebSearchURL: "http://searx.example.com"})
+	if !strings.Contains(body, `data-websearch="http://searx.example.com"`) {
+		t.Error("search input does not carry the configured web-search URL")
+	}
+	body = getIndex(&config.Config{})
+	if !strings.Contains(body, `data-websearch=""`) {
+		t.Error("unset websearch_url should render an empty data-websearch attribute")
+	}
+}
+
 func TestIndexRendersChecksPanel(t *testing.T) {
 	// §7/§6: the status checks panel is server-rendered on the index page
 	// from the configured checks; a check without results yet shows an

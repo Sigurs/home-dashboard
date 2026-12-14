@@ -1,6 +1,10 @@
 listen: ":8080"
 database_url: "${DATABASE_URL}"
 timezone: "Europe/Helsinki"
+# Optional (owner-approved addition to the §9 example): base URL of your
+# SearXNG instance for the search box's web-search fallback. Unset → empty
+# → Enter with no local match does nothing (no third-party requests).
+websearch_url: "${SEARXNG_URL}"
 mikrotik:
   base_url: "https://192.168.88.1"
   user: "dashboard"

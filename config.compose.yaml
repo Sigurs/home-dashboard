@@ -3,6 +3,10 @@
 listen: ":8080"
 database_url: "postgres://postgres:dashboard@db:5432/postgres?sslmode=disable"
 timezone: "Europe/Helsinki"
+# Optional web-search fallback (phase-05b): the owner's SearXNG base URL,
+# passed through from the host environment by compose.yaml. Unset → empty →
+# the page has no web-search target (Enter with no match does nothing).
+websearch_url: "${SEARXNG_URL}"
 # Points at the phase-6 mockapi (§10). Until phase 6 adds that service the
 # fetch fails harmlessly (a logged DNS error every 30 min) and the panel
 # shows "no data" — `./build.sh up` stays healthy. The real api.spot-hinta.fi

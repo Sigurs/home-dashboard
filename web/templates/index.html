@@ -47,8 +47,11 @@
 			<label for="edit-toggle" class="icon-btn" title="Add — shows the add form">+</label>
 		</nav>
 		<div class="topbar-right">
+			{{/* data-websearch carries the configured web-search fallback
+			     (the owner's SearXNG base URL) to app.js; empty = none. */}}
 			<input type="search" id="search" placeholder="/ search…" autocomplete="off"
-				aria-label="Search bookmarks and short links">
+				aria-label="Search bookmarks and short links"
+				data-websearch="{{.WebSearchURL}}">
 			<input type="checkbox" id="edit-toggle" class="visually-hidden">
 			<label for="edit-toggle" class="icon-btn" title="Edit mode">✎</label>
 			{{/* The real about page arrives in phase 8; placeholder for now. */}}

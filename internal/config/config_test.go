@@ -70,6 +70,49 @@ func TestLoadEnvExpansion(t *testing.T) {
 	}
 }
 
+// TestLoadWebSearchURL covers the optional web-search key (phase-05b):
+// parsing, the empty default, and the ${SEARXNG_URL} expansion end to end.
+func TestLoadWebSearchURL(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `database_url: "postgres://x"
+websearch_url: "https://searx.example.com"`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.WebSearchURL != "https://searx.example.com" {
+		t.Errorf("websearch_url = %q", cfg.WebSearchURL)
+	}
+
+	// Omitted key: empty means "no web search" (validated as such).
+	cfg, err = Load(writeConfig(t, `database_url: "postgres://x"`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.WebSearchURL != "" {
+		t.Errorf("websearch_url = %q, want empty", cfg.WebSearchURL)
+	}
+
+	// ${SEARXNG_URL} expansion: set → the environment value …
+	t.Setenv("SEARXNG_URL", "http://127.0.0.1:9")
+	cfg, err = Load(writeConfig(t, `database_url: "postgres://x"
+websearch_url: "${SEARXNG_URL}"`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.WebSearchURL != "http://127.0.0.1:9" {
+		t.Errorf("websearch_url = %q, want the environment value", cfg.WebSearchURL)
+	}
+
+	// … unset → the empty string, which is valid (no web search).
+	cfg, err = Load(writeConfig(t, `database_url: "postgres://x"
+websearch_url: "${SEARXNG_URL_UNSET_VAR}"`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.WebSearchURL != "" {
+		t.Errorf("websearch_url = %q, want empty for an unset variable", cfg.WebSearchURL)
+	}
+}
+
 func TestLoadValidation(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -132,6 +175,18 @@ electricity:
 			name:    "empty database_url",
 			yaml:    `database_url: ""`,
 			wantErr: "database_url is required",
+		},
+		{
+			name: "websearch_url with javascript scheme",
+			yaml: `database_url: "postgres://x"
+websearch_url: "javascript:alert(1)"`,
+			wantErr: `websearch_url: must be an http or https URL, got "javascript:alert(1)"`,
+		},
+		{
+			name: "websearch_url without scheme",
+			yaml: `database_url: "postgres://x"
+websearch_url: "searx.lan"`,
+			wantErr: `websearch_url: must be an http or https URL`,
 		},
 	}
 	for _, tt := range tests {
