@@ -108,12 +108,12 @@ Each `checks` entry:
 | `lint` | `gofmt -l` and `go vet` in the pinned golang container. |
 | `test` | `go test -race -count=1 ./...` via the compose test profile (starts the `db` service; the integration tests need it, everything else runs without a database). |
 | `image` | builds the `dashboard` and `mockapi` images; fails if either is 30 MB or larger. |
+| `scan` | Trivy (pinned by digest, container only): `trivy fs` on the project with a read-only mount and the database cache in a named volume, then `podman save` + `trivy image --input` for each built image — no container socket. Exits 1 on any CRITICAL/HIGH finding. |
 | `up` | `compose up -d --build` (the local test stack). |
 | `down` | `compose down`. |
 | `logs` | follow the compose logs. |
-
-`scan`, `smoke` and `all` are planned for the hardening phase (noted in
-`build.sh`'s usage text, not implemented yet).
+| `smoke` | `up`, wait for `/healthz` (120 s budget), run the five PLAN.md §10 checks with curl against localhost, then `down` — even when a check fails. Each check prints PASS/FAIL. |
+| `all` | `lint test image scan smoke`, in order; stops at the first failure. |
 
 ## The about page and licenses
 

@@ -11,6 +11,16 @@ COMPOSE=${COMPOSE:-podman-compose}
 # Pinned images (PLAN.md §3). The runtime image digest is pinned in the
 # Dockerfile; see NOTES.md.
 GOLANG_IMAGE="golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8"
+# Trivy runs ONLY as a container, pinned by the §3 digest. Verified before
+# use: the digest resolves from the local podman store without network and
+# `trivy --version` prints 0.77.0 (see NOTES.md).
+TRIVY_IMAGE="docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c"
+
+# The smoke checks talk to the compose stack's published port only
+# (localhost). Exported so the `bash -c` polling loops can see it.
+export SMOKE_BASE=http://localhost:8080
+# The bookmark the smoke run adds (checks 3 and 4).
+SMOKE_BOOKMARK="Smoke test bookmark"
 
 usage() {
 	cat <<EOF
@@ -20,11 +30,13 @@ usage: ./build.sh <command>
   lint   gofmt -l and go vet in the golang container
   test   go test -race -count=1 ./... via the compose test profile
   image  build the dashboard and mockapi images; fail if dashboard is >= 30 MB
+  scan   trivy fs on the project + trivy image per built image (podman save,
+         no socket); exit 1 on any CRITICAL/HIGH finding
   up     compose up -d --build
   down   compose down
   logs   follow the compose logs
-
-(scan, smoke and all arrive in later phases)
+  smoke  up, wait for /healthz, run the five PLAN.md §10 checks, then down
+  all    lint test image scan smoke, in order
 EOF
 }
 
@@ -100,15 +112,185 @@ cmd_logs() {
 	"$COMPOSE" logs -f
 }
 
+# smoke_check <label> <function>: run one smoke check and print its
+# PASS/FAIL line. The failure flag is a global because the checks run
+# inside a function of their own (set -e stays out of their way there).
+SMOKE_FAILED=0
+smoke_check() {
+	local label=$1 fn=$2
+	if "$fn"; then
+		echo "PASS  $label"
+	else
+		echo "FAIL  $label"
+		SMOKE_FAILED=1
+	fi
+}
+
+# The five PLAN.md §10 smoke checks. Each returns non-zero on failure;
+# they use only curl and grep against localhost (plus the host's python3
+# as the JSON parser for check 4 — already installed, nothing added).
+
+# 1. The index returns 200 and shows the seeded short links.
+smoke_index() {
+	local body title
+	body=$(curl -fsS "$SMOKE_BASE/") || return 1
+	for title in ArgoCD Notes Chat; do
+		grep -q "$title" <<<"$body" || return 1
+	done
+}
+
+# 2. Every fragment returns 200, and the electricity fragment shows a
+# price. The startup price fetch runs in a goroutine and races the
+# mockapi container's start (the fetcher only retries every 30 min), so
+# the c/kWh assertion polls for a bounded 60 s instead of checking once.
+smoke_fragments() {
+	local name
+	for name in tiles checks electricity internet wifi health devices; do
+		curl -fsS -o /dev/null "$SMOKE_BASE/fragment/$name" || return 1
+	done
+	timeout 60 bash -c '
+		until curl -fsS "$SMOKE_BASE/fragment/electricity" | grep -q "c/kWh"; do
+			sleep 2
+		done'
+}
+
+# 3. A same-origin POST adds a bookmark (303 PRG), and the same POST
+# claiming a foreign Origin is refused with 403.
+smoke_bookmark() {
+	# The group id is scraped from the index page's own add-bookmark
+	# form: /api/export carries no ids and the db volume outlives the
+	# run, so the seed group's id is whatever it happens to be.
+	local group_id
+	group_id=$(curl -fsS "$SMOKE_BASE/" |
+		grep -o 'name="group_id" value="[0-9]*"' | head -1 |
+		grep -o '[0-9]*')
+	[ -n "$group_id" ] || return 1
+
+	local code
+	# A browser sends its own Origin on form posts, so send it
+	# explicitly here too (curl would not).
+	code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+		-H "Origin: $SMOKE_BASE" \
+		--data-urlencode "group_id=$group_id" \
+		--data-urlencode "title=$SMOKE_BOOKMARK" \
+		--data-urlencode "url=https://smoke.example.com" \
+		"$SMOKE_BASE/bookmarks")
+	[ "$code" = 303 ] || return 1
+
+	# The evil Origin header is sent explicitly — the check must not
+	# pass on curl's defaults.
+	code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+		-H 'Origin: http://evil.example' \
+		--data-urlencode "group_id=$group_id" \
+		--data-urlencode "title=$SMOKE_BOOKMARK (evil)" \
+		--data-urlencode "url=https://evil.example.com" \
+		"$SMOKE_BASE/bookmarks")
+	[ "$code" = 403 ]
+}
+
+# 4. /api/export is valid JSON and includes the bookmark from check 3.
+smoke_export() {
+	local body
+	body=$(curl -fsS "$SMOKE_BASE/api/export") || return 1
+	python3 -m json.tool <<<"$body" >/dev/null || return 1
+	grep -q "$SMOKE_BOOKMARK" <<<"$body"
+}
+
+# 5. /about lists the pgx module (§10 smoke check 5).
+smoke_about() {
+	curl -fsS "$SMOKE_BASE/about" | grep -q 'github.com/jackc/pgx/v5'
+}
+
+cmd_scan() {
+	local version
+	version=$(cat VERSION)
+
+	# trivy-db is a named volume holding Trivy's vulnerability database
+	# cache, so repeat runs don't re-download it (only the first run
+	# needs network). The scan containers get no docker/podman socket and
+	# no host credentials — just the read-only project, the read-only
+	# scratch directory for the image tars, and the DB volume.
+	local mounts=(-v "$PWD:/src:ro" -v trivy-db:/cache)
+	local flags=(--cache-dir /cache --severity CRITICAL,HIGH --exit-code 1)
+
+	echo "scan: filesystem (trivy fs)"
+	timeout 600 "$CONTAINER" run --rm "${mounts[@]}" -w /src "$TRIVY_IMAGE" \
+		fs /src "${flags[@]}"
+
+	# Images: export each with podman save into a scratch directory
+	# OUTSIDE the repo (mktemp -d honours TMPDIR; the tars can never end
+	# up next to the sources or be committed), then scan the tar with
+	# trivy image --input. The EXIT trap removes the scratch dir on every
+	# exit path — success, failure or timeout. The double quotes expand
+	# $scratch now: a trap fires after cmd_scan returned, when the local
+	# variable is already gone.
+	local scratch image
+	scratch=$(mktemp -d)
+	trap "rm -rf '$scratch'" EXIT
+	for image in "home-dashboard:$version" "home-dashboard-mockapi:$version"; do
+		echo "scan: image $image"
+		"$CONTAINER" save -o "$scratch/${image%%:*}.tar" "$image"
+		timeout 600 "$CONTAINER" run --rm "${mounts[@]}" -v "$scratch:/scan:ro" \
+			-w /src "$TRIVY_IMAGE" \
+			image --input "/scan/${image%%:*}.tar" "${flags[@]}"
+	done
+	# Remove the scratch dir now; the EXIT trap stays armed as the safety
+	# net for the failure/timeout paths above. Clear the trap afterwards
+	# so a later subcommand (`all` runs smoke after scan) sets up its own.
+	rm -rf "$scratch"
+	trap - EXIT
+}
+
+cmd_smoke() {
+	cmd_up
+
+	# trap-for-cleanup: `down` runs on EVERY exit path — a failed check,
+	# the health-wait timeout, Ctrl-C — not just after the happy path.
+	# The trap stays armed until the script exits, which for `all` is
+	# exactly when smoke is done, so `all` also leaves the stack down.
+	trap cmd_down EXIT
+
+	# Wait for /healthz; the timeout IS the §10 120 s budget, the loop
+	# just retries until curl succeeds.
+	timeout 120 bash -c '
+		until curl -fsS -o /dev/null "$SMOKE_BASE/healthz"; do
+			sleep 2
+		done'
+
+	smoke_check "1 index: 200 with the seeded short-link titles" smoke_index
+	smoke_check "2 fragments: all 200, electricity shows c/kWh" smoke_fragments
+	smoke_check "3 bookmark: same-origin 303, evil Origin 403" smoke_bookmark
+	smoke_check "4 export: valid JSON with the new bookmark" smoke_export
+	smoke_check "5 about: lists github.com/jackc/pgx/v5" smoke_about
+
+	if [ "$SMOKE_FAILED" -ne 0 ]; then
+		echo "smoke: FAILED"
+		return 1
+	fi
+	echo "smoke: all checks passed"
+}
+
+cmd_all() {
+	# §10: every stage, in order; set -e stops at the first failure.
+	cmd_lint
+	cmd_test
+	cmd_image
+	cmd_scan
+	cmd_smoke
+}
+
 cmd=${1:-}
 case "$cmd" in
 	tidy) cmd_tidy ;;
 	lint) cmd_lint ;;
 	test) cmd_test ;;
 	image) cmd_image ;;
+	scan) cmd_scan ;;
 	up) cmd_up ;;
 	down) cmd_down ;;
 	logs) cmd_logs ;;
+	smoke) cmd_smoke ;;
+	all) cmd_all ;;
 	*)
 		usage
 		exit 1

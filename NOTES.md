@@ -114,6 +114,23 @@ change and commits. This file records decisions, deviations, proposals and block
   and the Go standard library — 10 `<details>` entries, the main module as
   "no license file" — `/healthz` 200 → `down` clean. OpenSpec change
   `phase-08-about` ready for review and archive.
+- 2026-12-14: Phase 9 (hardening and wrap-up) implemented and its check
+  passed: `build.sh` gained `scan` (Trivy 0.77.0 pinned by the §3 digest,
+  container only — `trivy fs` on the read-only project with the DB cache
+  in the named volume `trivy-db`, then `podman save` + `trivy image
+  --input` for both images, no socket, `timeout 600`, exit 1 on
+  CRITICAL/HIGH), `smoke` (up → `/healthz` wait → the five §10 checks
+  with curl → down via an EXIT trap, PASS/FAIL per check) and `all`
+  (lint test image scan smoke). `./build.sh all` passed end to end:
+  lint green, all 10 test packages `ok` under `-race`, images 18 MiB +
+  10 MiB (both under 30 MB), **Trivy found zero CRITICAL/HIGH issues and
+  zero secrets on all three targets** (so no `.trivyignore`, no CVE
+  record needed — see Decisions), and all five smoke checks PASS with
+  the stack left down. `lint` and `test` re-ran green afterwards.
+  README's build.sh table and build.sh's usage text document the three
+  new commands. NOTES.md finalized (Status/Decisions/Blocked/Proposed +
+  "Owner must check by hand"). OpenSpec change `phase-09-hardening`
+  ready for review and archive.
 
 ## Decisions
 
@@ -780,13 +797,94 @@ change and commits. This file records decisions, deviations, proposals and block
     (`go run github.com/sigurs/home-dashboard/tools/genlicenses`, absolute
     path) — the archived record now matches `internal/about/generate.go`.
 
+### Phase 9 (hardening and wrap-up)
+
+- **Trivy pinned by digest, resolved from the local store** (recorded):
+  `TRIVY_IMAGE="docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c"`
+  — the §3 digest. Verified before use: the digest reference resolves
+  from the local podman store WITHOUT network and `trivy --version`
+  prints `0.77.0`. The planned fallback (tag the local image, pin by tag)
+  stayed unused. Trivy runs only as a container; nothing is installed on
+  the host.
+- **Scan container pattern** (recorded): one `podman run --rm` per
+  target, always with the project mounted read-only at `/src`, the Trivy
+  DB cache in the named volume `trivy-db` (`--cache-dir /cache`, so only
+  the first run needs network for the ~150 MB DB download), `-w /src`
+  (where `.trivyignore` would be picked up), `--severity CRITICAL,HIGH
+  --exit-code 1`, wrapped in `timeout 600`. No docker/podman socket and
+  no host credentials are mounted anywhere — `podman save` runs on the
+  host (the engine's own export path), the scan container only ever sees
+  tar files.
+- **Image scan scratch: `mktemp -d` outside the repo, cleaned by an EXIT
+  trap** (recorded; chosen over a gitignored in-repo dir — hundreds of MB
+  of tars must never sit next to the sources — and over piping `podman
+  save` into trivy's stdin, which is not a documented `--input` mode).
+  Implementation note from the first run: clearing the trap with
+  `trap - EXIT` SKIPS the cleanup, so `cmd_scan` now removes the scratch
+  dir explicitly after the loop and clears the trap afterwards; the trap
+  stays armed as the safety net for the failure/timeout paths. Verified:
+  no `tmp.*` dirs left after a successful scan.
+- **Trivy findings: none** (row 9). Trivy 0.77.0 with `--severity
+  CRITICAL,HIGH` found **zero** vulnerabilities and **zero** secrets on
+  all three targets: `trivy fs` on the project (go.mod graph — pgx v5.13.0
+  and yaml/v4 v4.0.0 clean), the `home-dashboard` image (debian 13.8
+  distroless base + the gobinary) and the `home-dashboard-mockapi` image.
+  Nothing to fix, nothing to record as a CVE, and therefore **no
+  `.trivyignore`** — the file was not created. The scan saw the whole
+  working tree, including the untracked owner-deployment files and the
+  gitignored `.env.local` (the scan reads it as bytes; no agent ever
+  opens it, §0); no finding came from them.
+- **Smoke: EXIT trap for `down`** (recorded): `cmd_smoke` sets
+  `trap cmd_down EXIT` right after `up`, so the stack comes down on every
+  exit path — a failed check, the health-wait timeout, Ctrl-C — not just
+  the happy path. Under `all` the trap fires at script exit, which is
+  exactly when smoke finishes, so `all` also leaves the stack down.
+  The health wait is `timeout 120 bash -c 'until curl …/healthz; do sleep
+  2; done'` — the timeout IS the §10 120 s budget.
+- **Electricity fragment is polled, not checked once** (recorded): the
+  startup price fetch runs in a goroutine and races the mockapi
+  container's start, and the fetcher only retries every 30 min, so a
+  single immediate assertion could see "No data." in a healthy stack.
+  Check 2 requires all seven fragments to return 200, then polls
+  `/fragment/electricity` until it contains `c/kWh` (bounded 60 s).
+- **Bookmark group id is scraped from the index page** (recorded): the
+  add-bookmark form's hidden `group_id` input, because `/api/export`
+  carries no ids and the db volume outlives the run — the seed group's
+  id is whatever it happens to be. The good POST sends
+  `Origin: http://localhost:8080` explicitly (a browser would; curl
+  doesn't) and must answer 303; the evil POST sends
+  `Origin: http://evil.example` explicitly — the header is never assumed
+  from curl's defaults — and must answer 403.
+- **JSON validation: `python3 -m json.tool` on the host** (recorded):
+  already installed (the owner writes Python), so nothing is added; the
+  golang-container alternative would need a host-networked container just
+  to parse a string. Checks stay plain curl + grep otherwise; localhost
+  only; no new dependencies.
+- **The smoke bookmark is left behind** (recorded): deleting it would
+  need its id, which no endpoint exposes (the export has no ids); one
+  stale extra bookmark in the LOCAL test stack's db volume is harmless.
+  Recorded rather than engineered around.
+- **Smoke logic stays inline in build.sh; no Go tests for it**
+  (recorded): build.sh is bash; a test harness for shell code that the
+  row-9 check exercises end to end would be ceremony. Existing Go tests
+  are untouched (no Go file changes in this phase) and stay green.
+- **`all` is a plain sequence** (recorded): `cmd_lint; cmd_test;
+  cmd_image; cmd_scan; cmd_smoke` under `set -e` — the first failure
+  stops the run, which is §10's semantics. Usage text and the README's
+  build.sh table gained the three commands; the "(scan, smoke and all
+  arrive in later phases)" note is gone from both.
+
 ## Proposed
 
-- (dependencies the plan does not allow; with the workaround used)
+- Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
+  forces the next `./build.sh scan` to download a fresh database (the
+  cached DB ages between runs; trivy also refreshes on its own schedule).
+- No dependencies outside the approved stack were needed in this phase;
+  the workaround column stays empty.
 
 ## Blocked
 
-- (none yet)
+- (none — every phase through 9 passed its check)
 
 ## Out of scope ideas
 
@@ -794,6 +892,13 @@ change and commits. This file records decisions, deviations, proposals and block
 
 ## Owner must check by hand
 
+- **Visual look (all phases).** Everything was verified with curl and
+  unit tests, never in a browser. Run `./build.sh up` and open
+  http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,
+  bookmarks grid, electricity + checks, internet + health, wifi/new
+  devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
+  it), icon fallbacks, the ⓘ about page, and the one-column collapse
+  under 800 px. `./build.sh down` when done.
 - **Real-router check (phase 6).** Everything MikroTik was tested against
   the mockapi fixtures, never a real router. To check against yours:
   1. Create the read-only user on the router (README.md — the two commands
@@ -810,3 +915,20 @@ change and commits. This file records decisions, deviations, proposals and block
      temperature present, and one `mikrotik poll ok=true` log line per
      cycle. If a panel shows "—", the field reference may need another
      look at your RouterOS version's answers.
+- **§9 config example (phase 05b).** `config.example.yaml` is no longer
+  the exact PLAN.md §9 example: it carries the owner-approved optional
+  line `websearch_url: "${SEARXNG_URL}"` (with its comment). Decision
+  needed: update PLAN.md §9 to match the example, or leave the plan as
+  the historical spec. (The code, the example and the README are
+  consistent either way.)
+- **The deployment files (owner's, untracked).** `compose.deploy.yaml`
+  and `config.deploy.yaml` are the owner's real-deployment stack — not
+  part of the PLAN §10 test stack, not committed, and untouched by every
+  phase. The owner runs them per the README/handoff:
+  `set -a; . ./.env.local; set +a` then
+  `podman-compose -f compose.deploy.yaml up -d --build`. Two deliberate
+  choices to be aware of: `insecure_skip_verify: true` (home routers
+  usually ship a self-signed certificate — switch to `false` plus
+  `ca_file` for real verification) and `MIKROTIK_URL` must be the host
+  only, **without** a `/rest` suffix (the client appends `/rest/...`
+  itself). Both stacks bind host port 8080, so run one at a time.
