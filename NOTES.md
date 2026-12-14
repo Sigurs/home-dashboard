@@ -906,6 +906,12 @@ with their real MikroTik and SearXNG.
     (router panels empty), and an abort would be heavier than the problem.
   - The checks list ships one self-check (always up) plus commented
     examples; the owner adapts targets to their LAN.
+  - **podman-compose gotcha (found while iterating on the UI):**
+    `up -d --build` rebuilds the image but keeps the running container
+    when the compose config is unchanged — code-only changes (CSS, Go)
+    never reached the page. `up` and `deploy` now pass
+    `--force-recreate`, so every up runs the fresh image; the db restart
+    takes seconds and its data lives in the named volume.
   - The deployment was verified end to end with DUMMY environment values
     (never the owner's): the stack builds, starts, serves `/` and `/about`,
     and the router panels degrade as expected when the dummy router URL is
@@ -953,6 +959,25 @@ and transparency — "Tokyo Night inspired, not strict". Changes (all in
 - Static files are embedded, so the running image had to be rebuilt
   (`./build.sh deploy` does `--build`); browsers need a hard refresh
   (Ctrl+Shift+R) to pick up the new CSS.
+- **Follow-up (owner: the card scrollbars looked ugly unthemed, and most
+  cards should not need scrolling):**
+  - All scrollbars are slim and dark: `scrollbar-width: thin` +
+    `scrollbar-color` (Firefox) and the `::-webkit-scrollbar` equivalents
+    (Chrome/Safari), in palette colours via variables — TestTheme's
+    no-literals rule still holds.
+  - Vertical space reclaimed: body padding 2 → 1.25 rem, panel padding
+    1 → 0.75 rem (vertical), topbar margin and grid gaps tightened.
+  - Grid rows weighted `1 / 0.85 / 1.15` instead of equal thirds, so the
+    wifi-table row (the tallest panel) gets the most height.
+  - Charts capped at 6 rem (`max-height` on `.chart`) and `SVGDoc` now
+    renders `preserveAspectRatio="none"`, so a capped chart fills the
+    width instead of letterboxing — wide-but-short viewports can no
+    longer grow the chart until the panel overflows.
+  - Estimated content heights (wifi table with 10 clients, electricity
+    with the 720×140 chart) now fit a 1080p-class viewport in every
+    panel; on shorter screens wifi/electricity may still scroll, but
+    with the themed slim scrollbars. The new-devices panel was already
+    a closed `<details>`, so it stays compact.
 
 ### Post-plan incident: deploy/test compose collision (and the fix)
 

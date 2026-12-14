@@ -103,8 +103,13 @@ cmd_image() {
 	fi
 }
 
+# --force-recreate: podman-compose 1.5 rebuilds the image with --build but
+# keeps a running container when only the image changed (compose config
+# untouched) — code-only changes would not reach the page. Force recreation
+# on every up; the db restart takes seconds and its data lives in the
+# named volume.
 cmd_up() {
-	"$COMPOSE" up -d --build
+	"$COMPOSE" up -d --build --force-recreate
 }
 
 cmd_down() {
@@ -137,7 +142,7 @@ cmd_deploy() {
 			echo "  set -a; . ./.env.local; set +a" >&2
 		fi
 	done
-	"$COMPOSE" -p "$DEPLOY_PROJECT" -f compose.deploy.yaml up -d --build
+	"$COMPOSE" -p "$DEPLOY_PROJECT" -f compose.deploy.yaml up -d --build --force-recreate
 }
 
 cmd_deploy_down() {
