@@ -1027,6 +1027,14 @@ and transparency — "Tokyo Night inspired, not strict". Changes (all in
     `.panel:has(details[open])` z-index 20 (backdrop-filter creates
     per-panel stacking contexts). The density rules lost their
     `:not(.editing)` guards so toggling edit mode shifts no spacing.
+  - **Sixth round (owner: the bookmark column is much wider than the
+    others):** `.groups-grid` switched `auto-fill` → `auto-fit` (an
+    empty track read as a phantom fourth column), and the dashboard
+    grid's columns went from 3fr/2fr/2fr to equal thirds — content
+    fits the column, not the other way round. The wifi panel got an
+    `overflow-x: auto` safety valve so the client table scrolls
+    horizontally on narrow windows instead of bleeding into the next
+    panel.
 
 ### Post-plan incident: deploy/test compose collision (and the fix)
 

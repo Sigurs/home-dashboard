@@ -243,11 +243,15 @@ h3 {
 	padding: 0.25rem 0.4rem;
 }
 
-/* --- bookmarks grid (§7: groups as columns, one column under 800 px) ---- */
+/* --- bookmarks grid (§7: groups as columns, one column under 800 px) ----
+   auto-fit, not auto-fill (owner: an empty track read as a phantom
+   column next to the single group): empty tracks collapse, so one
+   group spans the column; with several groups the layout is the same
+   as auto-fill. */
 
 .groups-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 	gap: 1rem;
 	align-items: start;
 }
@@ -597,6 +601,13 @@ section.panel.group {
 	font-size: 0.9rem;
 }
 
+/* Safety valve for narrow dashboard columns: the table scrolls
+   horizontally instead of bleeding into the neighbouring panel (the
+   wifi panel holds no popovers, so this clips nothing). */
+.router-wifi {
+	overflow-x: auto;
+}
+
 .wifi-table th {
 	text-align: left;
 	color: var(--fg-dim);
@@ -742,7 +753,11 @@ section.panel.group {
 			"bookmarks  checks        electricity"
 			"bookmarks  internet      health"
 			"bookmarks  wifi          devices";
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+		/* Equal columns (owner): every column is a third of the width
+		   and the content fits it — cards are content-sized, panels
+		   wrap, and the wifi table gets a horizontal-scroll safety
+		   valve below for narrow windows. */
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		/* Content-sized rows (owner: cards must not be longer than
 		   their content, and not shorter either — no stretched empty
 		   cards): each row is as tall as its tallest panel, the grid
