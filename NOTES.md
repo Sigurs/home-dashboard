@@ -1012,6 +1012,21 @@ and transparency — "Tokyo Night inspired, not strict". Changes (all in
     space stays at the bottom of the page as background. The main
     area's `overflow: auto` is only a safety valve for very short
     windows (themed slim scrollbar instead of clipping).
+  - **Fifth round (owner: the edit view feels clunky — "it changes the
+    layout completely"):** edit mode used to collapse the whole
+    fixed-viewport grid into a stacked document, inflate the chip row
+    and every bookmark list with always-visible add forms, and append
+    a full export/import panel. It now keeps the dashboard layout
+    unchanged: the grid stays, edit-only controls appear in place, the
+    add-new forms and item-edit forms open as anchored popovers
+    (`position: absolute` under their trigger), the add-group form is
+    a single compact row, and export/import moved into a top-bar ⋯
+    popover. Panel/bookmarks overflow went back to visible so
+    popovers are not clipped — the main area's `overflow: auto` is
+    the scroll safety valve. Stacking order: `.topbar` z-index 25,
+    `.panel:has(details[open])` z-index 20 (backdrop-filter creates
+    per-panel stacking contexts). The density rules lost their
+    `:not(.editing)` guards so toggling edit mode shifts no spacing.
 
 ### Post-plan incident: deploy/test compose collision (and the fix)
 

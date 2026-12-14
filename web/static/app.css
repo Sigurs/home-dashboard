@@ -210,6 +210,14 @@ h3 {
 	list-style: none;
 }
 
+/* Edit forms open as popovers anchored to their trigger (owner: edit
+   mode must not inflate rows or change the layout). The trigger's
+   element is position:relative; the form floats below it. */
+.item-edit,
+.add-new {
+	position: relative;
+}
+
 .item-edit form {
 	display: flex;
 	flex-direction: column;
@@ -218,8 +226,11 @@ h3 {
 	border: 1px solid var(--border);
 	border-radius: 6px;
 	padding: 0.5rem;
-	margin-top: 0.3rem;
 	min-width: 14rem;
+	position: absolute;
+	top: calc(100% + 0.3rem);
+	left: 0;
+	z-index: 30;
 }
 
 .item-edit input,
@@ -290,23 +301,66 @@ section.panel.group {
 	margin-left: auto;
 }
 
-.add-new form,
-.add-group {
+/* The add-new triggers are a "+" disclosure; their forms are popovers
+   like the item-edit ones, so the chip row and the bookmark lists keep
+   their normal height in edit mode. */
+.add-new summary {
+	cursor: pointer;
+	list-style: none;
+	font-size: 1.1rem;
+	color: var(--fg-dim);
+}
+
+.add-new form {
 	display: flex;
 	flex-direction: column;
+	gap: 0.3rem;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 0.5rem;
+	min-width: 14rem;
+	position: absolute;
+	top: calc(100% + 0.3rem);
+	left: 0;
+	z-index: 30;
+}
+
+/* The add-group form stays a single compact row under the groups. */
+.add-group {
+	display: flex;
 	gap: 0.3rem;
 	margin-top: 0.5rem;
 }
 
-.add-group {
-	max-width: 20rem;
+.add-group input {
+	flex: 1;
 }
 
-.data-management {
-	margin-top: 1.5rem;
+/* Export/import: a popover in the top bar (was a full panel that only
+   existed in edit mode — the owner's "layout changes completely"
+   complaint). */
+.topbar-data {
+	position: relative;
 }
 
-.data-management textarea {
+.topbar-data summary {
+	list-style: none;
+}
+
+.topbar-data .popover {
+	position: absolute;
+	top: calc(100% + 0.4rem);
+	right: 0;
+	z-index: 30;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.75rem;
+	min-width: 18rem;
+}
+
+.topbar-data textarea {
 	width: 100%;
 	background: var(--bg-dark);
 	color: var(--fg);
@@ -660,10 +714,10 @@ section.panel.group {
    to its content and the grid packs to the top, so nothing stretches
    and nothing scrolls on a normal window (the main area scrolling is
    only a safety valve for very short ones). Narrow screens keep the
-   plain stacked flow (the base rules above); edit mode does too (the
-   :has rules below), because the export/import form and the drag
-   handles need room. The about page is not .dashboard-page and keeps
-   its own flow. */
+   plain stacked flow (the base rules above). Edit mode keeps the grid
+   too (owner: toggling the pencil must not re-layout the page) — its
+   controls appear in place and its forms open as anchored popovers.
+   The about page is not .dashboard-page and keeps its own flow. */
 
 @media (min-width: 801px) {
 	body.dashboard-page {
@@ -706,9 +760,9 @@ section.panel.group {
 	.bookmarks-area {
 		grid-area: bookmarks;
 		/* Content height, not stretched down the column (owner: no
-		   cards longer than their content). */
+		   cards longer than their content). Overflow stays visible
+		   so edit-mode popovers are not clipped. */
 		align-self: start;
-		overflow: auto;
 		min-width: 0;
 		min-height: 0;
 	}
@@ -722,7 +776,7 @@ section.panel.group {
 
 	/* The grid gap is the only spacing in dashboard mode; the flow-mode
 	   margins above are neutralised here (they return in the stacked
-	   fallback for narrow screens and edit mode). */
+	   fallback for narrow screens). */
 	main > .tiles,
 	main > .bookmarks-area,
 	main > .status-checks,
@@ -735,34 +789,36 @@ section.panel.group {
 	}
 
 	/* Rows are content-sized, so panels normally show everything.
-	   The overflow rules remain as a safety valve for unexpectedly
-	   long content (the wifi table opened with many clients); the
-	   40 rem prose cap does not apply to dashboard panels. */
+	   Overflow stays visible so edit-mode popovers are not clipped;
+	   unexpectedly long content (the wifi table opened with many
+	   clients) grows the row and the main area scrolls instead —
+	   that is the safety valve. The 40 rem prose cap does not apply
+	   to dashboard panels. */
 	body.dashboard-page main > section.panel {
 		min-width: 0;
 		min-height: 0;
 		max-width: none;
 		padding: 0.5rem 0.9rem;
-		overflow: auto;
 	}
 
 	/* Density (owner: every card must show its data without scrolling).
 	   Browser-default margins are invisible height thieves — ~21 px
 	   under every <h2>, ~32 px around every <p> — worth ~85 px per
 	   panel here. The dashboard replaces them with tight, deliberate
-	   spacing; the :not() guards keep the stacked flow (narrow screens,
-	   edit mode) on the defaults. */
-	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main h2 {
+	   spacing (edit mode included, so toggling the pencil does not
+	   shift anything). The stacked flow below 801 px keeps the
+	   defaults. */
+	body.dashboard-page main h2 {
 		font-size: 1.05rem;
 		margin: 0 0 0.3rem;
 	}
 
-	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main .check-group h3 {
+	body.dashboard-page main .check-group h3 {
 		font-size: 0.9rem;
 		margin: 0.35rem 0 0.2rem;
 	}
 
-	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main p {
+	body.dashboard-page main p {
 		margin: 0.15rem 0;
 	}
 
@@ -793,7 +849,7 @@ section.panel.group {
    squeeze the two tall panels — electricity and wifi — one more step so
    everything still fits without scrolling. */
 @media (min-width: 801px) and (max-height: 820px) {
-	body.dashboard-page:not(.editing):not(:has(#edit-toggle:checked)) main p {
+	body.dashboard-page main p {
 		margin: 0.05rem 0;
 	}
 
@@ -816,23 +872,11 @@ section.panel.group {
 	}
 }
 
-/* Edit mode: back to a normal scrolling document on any screen width. */
-body.dashboard-page.editing,
-body:has(#edit-toggle:checked) {
-	height: auto;
-	min-height: 100dvh;
-	overflow: visible;
-}
-
-body.dashboard-page.editing main,
-body:has(#edit-toggle:checked) main {
-	display: block;
-}
-
-body.dashboard-page.editing main > section,
-body:has(#edit-toggle:checked) main > section {
-	margin-top: 1.5rem;
-}
+/* Edit mode keeps the dashboard grid unchanged (owner: toggling the
+   pencil must not re-layout the page). Edit-only controls appear in
+   place; their forms open as anchored popovers so nothing inflates,
+   and export/import lives in a top-bar popover. Below 801 px the grid
+   does not apply and the page stacks as usual. */
 
 @media (max-width: 800px) {
 	.groups-grid {
@@ -918,4 +962,18 @@ a.icon-btn:focus-visible {
 body:has(#edit-toggle:checked) .edit-only,
 body.editing .edit-only {
 	display: revert;
+}
+
+/* Popover stacking: backdrop-filter makes every panel its own stacking
+ * context, so the panel holding an open details needs a z-index to
+ * paint its popover above its siblings; the top bar (whose chip and ⋯
+ * popovers float over the main area) sits above everything. */
+.topbar {
+	position: relative;
+	z-index: 25;
+}
+
+.panel:has(details[open]) {
+	position: relative;
+	z-index: 20;
 }

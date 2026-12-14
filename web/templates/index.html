@@ -39,12 +39,15 @@
 				</li>
 				{{end}}
 				<li class="edit-only add-new">
-					<form method="post" action="/shortlinks">
-						<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
-						<input name="url" placeholder="https://…" required aria-label="URL">
-						<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
-						<button type="submit">Add</button>
-					</form>
+					<details>
+						<summary aria-label="Add short link">+</summary>
+						<form method="post" action="/shortlinks">
+							<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
+							<input name="url" placeholder="https://…" required aria-label="URL">
+							<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
+							<button type="submit">Add</button>
+						</form>
+					</details>
 				</li>
 			</ul>
 			{{/* §7 top bar: [+] turns on edit mode, which reveals the add
@@ -59,6 +62,21 @@
 				data-websearch="{{.WebSearchURL}}">
 			<input type="checkbox" id="edit-toggle" class="visually-hidden">
 			<label for="edit-toggle" class="icon-btn" title="Edit mode">✎</label>
+			{{/* Export/import as a top-bar popover (owner: edit mode must
+			     not change the layout — a popover, not a new panel). */}}
+			<details class="edit-only topbar-data">
+				<summary class="icon-btn" title="Export / import" aria-label="Export and import">⋯</summary>
+				<div class="popover">
+					<p><a href="/api/export">Export as JSON</a></p>
+					<form method="post" action="/api/import"
+						data-confirm="Replace ALL short links and bookmarks with the imported JSON?">
+						<label for="import-json">Import (replaces everything)</label>
+						<textarea id="import-json" name="json" rows="6" required
+							placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}]}'></textarea>
+						<button type="submit">Import</button>
+					</form>
+				</div>
+			</details>
 			{{/* The about page (PLAN.md §9): version + license list. A
 			     plain anchor, so it works without JavaScript. */}}
 			<a href="/about" class="icon-btn" title="About">ⓘ</a>
@@ -121,14 +139,17 @@
 						</li>
 						{{end}}
 						<li class="edit-only add-new">
-							<form method="post" action="/bookmarks">
-								<input type="hidden" name="group_id" value="{{.ID}}">
-								<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
-								<input name="url" placeholder="https://…" required aria-label="URL">
-								<input name="description" placeholder="description (optional)" aria-label="Description">
-								<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
-								<button type="submit">Add</button>
-							</form>
+							<details>
+								<summary aria-label="Add bookmark">+</summary>
+								<form method="post" action="/bookmarks">
+									<input type="hidden" name="group_id" value="{{.ID}}">
+									<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
+									<input name="url" placeholder="https://…" required aria-label="URL">
+									<input name="description" placeholder="description (optional)" aria-label="Description">
+									<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
+									<button type="submit">Add</button>
+								</form>
+							</details>
 						</li>
 					</ul>
 				</section>
@@ -137,18 +158,6 @@
 			<form class="edit-only add-group" method="post" action="/groups">
 				<input name="name" placeholder="new group name" required maxlength="100" aria-label="Group name">
 				<button type="submit">Add group</button>
-			</form>
-		</section>
-
-		<section class="edit-only data-management" aria-label="Export and import">
-			<h2>Export / import</h2>
-			<p><a href="/api/export">Export as JSON</a></p>
-			<form method="post" action="/api/import"
-				data-confirm="Replace ALL short links and bookmarks with the imported JSON?">
-				<label for="import-json">Import (replaces everything)</label>
-				<textarea id="import-json" name="json" rows="6" required
-					placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}]}'></textarea>
-				<button type="submit">Import</button>
 			</form>
 		</section>
 
