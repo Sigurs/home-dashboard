@@ -1,0 +1,39 @@
+# The project's own build gate (PLAN.md §10): ./build.sh all — lint, test,
+# image (with the 30 MiB budget), trivy scan, smoke — on every push and PR.
+#
+# build.sh defaults to podman/podman-compose (the owner's rootless host);
+# GitHub's ubuntu runners ship Docker instead, so the workflow overrides
+# CONTAINER/COMPOSE (both overridable by design in build.sh) and puts a
+# two-line docker-compose shim on PATH that maps onto the `docker compose`
+# plugin. No secrets are involved: the test stack uses dummy inline
+# credentials, and the deployment stack (.env.local) is never touched here.
+
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: docker compose shim
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec docker compose "$@"\n' > "$HOME/.local/bin/docker-compose"
+          chmod +x "$HOME/.local/bin/docker-compose"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: lint, test, image, scan, smoke
+        run: ./build.sh all
+        env:
+          CONTAINER: docker
+          COMPOSE: docker-compose
