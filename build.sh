@@ -237,7 +237,11 @@ smoke_export() {
 
 # 5. /about lists the pgx module (§10 smoke check 5).
 smoke_about() {
-	curl -fsS "$SMOKE_BASE/about" | grep -q 'github.com/jackc/pgx/v5'
+	# Read the page first: piped into grep -q, curl fails with "Failed
+	# writing body" once grep exits early, and pipefail fails the check.
+	local body
+	body=$(curl -fsS "$SMOKE_BASE/about") || return 1
+	grep -q 'github.com/jackc/pgx/v5' <<<"$body"
 }
 
 cmd_scan() {
