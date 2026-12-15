@@ -49,7 +49,7 @@ services:
       - no-new-privileges:true
 
   db:
-    image: postgres:18-alpine@sha256:21972f924ebcc8ab732377382b38f1c8e192ec060c4a6e52fe6f593ee9b52272
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       # Dummy password, local use only (PLAN.md §0).
       POSTGRES_PASSWORD: dashboard
@@ -65,7 +65,7 @@ services:
 
   # `./build.sh test` runs: podman-compose --profile test run --rm test
   test:
-    image: golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8
+    image: golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c
     profiles:
       - test
     # On the project network so the tests can resolve `db` (this resolves

@@ -10,11 +10,11 @@ COMPOSE=${COMPOSE:-podman-compose}
 
 # Pinned images (PLAN.md §3). The runtime image digest is pinned in the
 # Dockerfile; see NOTES.md.
-GOLANG_IMAGE="golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8"
+GOLANG_IMAGE="golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
 # Trivy runs ONLY as a container, pinned by the §3 digest. Verified before
 # use: the digest resolves from the local podman store without network and
 # `trivy --version` prints 0.77.0 (see NOTES.md).
-TRIVY_IMAGE="docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c"
+TRIVY_IMAGE="docker.io/aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 
 # The smoke checks talk to the compose stack's published port only
 # (localhost). Exported so the `bash -c` polling loops can see it.

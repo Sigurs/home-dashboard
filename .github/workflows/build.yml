@@ -1,5 +1,7 @@
 # The project's own build gate (PLAN.md §10): ./build.sh all — lint, test,
 # image (with the 30 MiB budget), trivy scan, smoke — on every push and PR.
+# CI builds and tests on GitHub's native arm64 runner, so the image it
+# publishes is the linux/arm64 image that passed those checks.
 #
 # build.sh defaults to podman/podman-compose (the owner's rootless host);
 # GitHub's ubuntu runners ship Docker instead, so the workflow overrides
@@ -20,7 +22,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     outputs:
       version: ${{ steps.save.outputs.version }}
@@ -77,8 +79,10 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker load -i image.tar
-          docker tag "home-dashboard:$VERSION" "$image"
+          docker tag "home-dashboard:$VERSION" "$image:$VERSION"
+          docker tag "home-dashboard:$VERSION" "$image:latest"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image"
+          docker push "$image:$VERSION"
+          docker push "$image:latest"
