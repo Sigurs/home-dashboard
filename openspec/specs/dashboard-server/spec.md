@@ -30,7 +30,13 @@ from the embedded template with the data from the database: the short-link top
 bar (with add control, search box, edit-mode toggle and an about link — the
 ⓘ icon at the right end pointing at `/about`), the summary tiles row
 (electricity price, WAN rates, checks up/total, wifi and new-device counts),
-the bookmark groups with their bookmarks, the server-rendered status checks
+the bookmark groups with their bookmarks, the todos panel rendered directly
+under the bookmark groups in the left column (one row per todo: title,
+optional due date with fixed urgency colour coding, priority badge and done
+state; a compact quick-add row and the per-item controls — drag handle, done
+toggle, edit, delete — are always visible, outside edit mode; completed todos
+hidden by default behind a "Show completed" disclosure, the only reveal path;
+an empty-state message when no todos exist), the server-rendered status checks
 panel (one row per configured check: status dot, name, last latency, 24 h
 uptime % and a latency sparkline of the check's recent results; grouped by the
 check's optional `group` field), the server-rendered electricity panel
@@ -89,6 +95,14 @@ too.
 - **AND** the page no longer lists internet, wifi or router panels among the
   ones that "arrive in later phases"
 
+#### Scenario: todos panel is present
+
+- **WHEN** the index page is rendered
+- **THEN** the body contains the todos section directly under the bookmark
+  groups, listing the stored todos with their urgency-coded due dates and
+  priority badges, its always-visible quick-add row and per-item controls,
+  or an empty-state message when no todos exist
+
 #### Scenario: a failed price fetch does not break the page
 
 - **WHEN** the price fetcher fails or the electricity panel's queries fail
@@ -100,7 +114,7 @@ too.
 - **WHEN** the MikroTik router is unreachable or the router panels' database
   queries fail
 - **THEN** `GET /` still returns 200 and the router sections degrade ("router
-  unreachable" with the last error, or an unavailable message)
+  unreachable" with the last error or an unavailable message)
 
 #### Scenario: page works without JavaScript
 
