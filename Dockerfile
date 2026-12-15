@@ -25,6 +25,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-d
 # Runtime stage: digest pinned at first pull (recorded in NOTES.md).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS dashboard
 COPY --from=build /out/dashboard /dashboard
+# Links the image published to ghcr.io (see the workflow) to its repository.
+LABEL org.opencontainers.image.source="https://github.com/Sigurs/home-dashboard"
 USER 65532
 EXPOSE 8080
 ENTRYPOINT ["/dashboard"]

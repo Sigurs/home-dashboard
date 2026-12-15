@@ -22,6 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.save.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -37,3 +39,46 @@ jobs:
         env:
           CONTAINER: docker
           COMPOSE: docker-compose
+
+      # Hand the exact image that passed scan and smoke to the publish job.
+      - name: save image
+        id: save
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          version=$(cat VERSION)
+          docker save "home-dashboard:$version" -o image.tar
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.save.outcome == 'success'
+        with:
+          name: image
+          path: image.tar
+          retention-days: 1
+
+  # Push the tested image to GHCR, on pushes to the default branch only
+  # (never on pull requests). A separate job so that only this one holds
+  # packages: write; it runs no repository code — the build job mounts the
+  # checkout into containers, so it keeps the read-only token.
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+
+      - name: push to ghcr.io
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          docker load -i image.tar
+          docker tag "home-dashboard:$VERSION" "$image"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
