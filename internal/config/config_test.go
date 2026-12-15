@@ -70,6 +70,24 @@ func TestLoadEnvExpansion(t *testing.T) {
 	}
 }
 
+// TestLoadCheckPrivate covers the per-check privacy flag: private blurs
+// the check's name on the panel until clicked (owner request).
+func TestLoadCheckPrivate(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `database_url: "postgres://x"
+checks:
+  - {name: "NAS web", type: http, target: "https://nas.lan", private: true}
+  - {name: "Router", type: tcp, target: "192.168.88.1:443"}`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Checks[0].Private {
+		t.Error(`checks[0].Private = false, want true for private: true`)
+	}
+	if cfg.Checks[1].Private {
+		t.Error("checks[1].Private = true, want false when the key is absent")
+	}
+}
+
 // TestLoadWebSearchURL covers the optional web-search key (phase-05b):
 // parsing, the empty default, and the ${SEARXNG_URL} expansion end to end.
 func TestLoadWebSearchURL(t *testing.T) {

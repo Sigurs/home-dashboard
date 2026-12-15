@@ -1057,6 +1057,7 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, testPool, &config.Config{Checks: []config.Check{
 		{Name: "Database", Type: "tcp", Target: "db:5432", Group: "local", Interval: "30s", Timeout: "5s"},
+		{Name: "Secret box", Type: "tcp", Target: "10.0.0.1:22", Private: true, Interval: "30s", Timeout: "5s"},
 	}}, nil) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -1072,5 +1073,14 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	// The placeholder no longer promises status checks in a later phase.
 	if strings.Contains(body, "Status checks, electricity") {
 		t.Error("placeholder still lists status checks")
+	}
+	// Per-check privacy (owner request): a private check's name renders
+	// with the blur-and-click reveal markup; a normal check's does not.
+	if !strings.Contains(body, `data-reveal="Secret box"`) ||
+		!strings.Contains(body, `class="check-name secret"`) {
+		t.Error("private check is missing the secret reveal markup")
+	}
+	if !strings.Contains(body, `<span class="check-name">Database</span>`) {
+		t.Error("non-private check should render a plain check-name span")
 	}
 }

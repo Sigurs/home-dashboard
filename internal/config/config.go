@@ -65,6 +65,10 @@ type Check struct {
 	Timeout       string `yaml:"timeout"`
 	ExpectStatus  int    `yaml:"expect_status"`
 	TLSSkipVerify bool   `yaml:"tls_skip_verify"`
+	// Private blurs the check's name on the panel until clicked (the
+	// same reveal mechanism as the public IP and MACs) — for services
+	// whose name alone is sensitive on a shared screen.
+	Private bool `yaml:"private"`
 }
 
 // defaults returns the values for every key that may be absent, except

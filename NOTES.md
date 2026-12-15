@@ -1224,6 +1224,23 @@ Decisions 4–6 and the risks), then into the code;
   and the machine-readable format are fixed by the platform and the
   export contract; only the visible label changed.
 
+### Post-plan: per-check privacy flag (owner request)
+
+Owner: *"Can we get the uptime checker a 'privacy option' per entry? If
+that is chosen the entry should be blurred and only visible when clicked
+same to ip."* Checks are config-driven (no edit UI), so the option is a
+per-entry `private: true` key in the checks list. When set, the check's
+name renders with the existing blur-and-click reveal markup
+(`.secret` + `data-reveal`, the generalised IP/MAC mechanism) — status
+dot, latency, uptime and sparkline stay visible, so the row is
+anonymous but still useful on a shared screen; app.js needed zero
+changes and the revealed state survives the panel's 30 s fragment swap
+via the existing Set pattern. Known quirk inherited from the mechanism:
+the blur keys on the value, so two checks sharing a name would reveal
+together. Documented in the README checks table and config.example.yaml.
+Implemented directly (owner chose the fast path over an OpenSpec
+change).
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

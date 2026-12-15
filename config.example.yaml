@@ -22,6 +22,7 @@ electricity:
   expensive_above: 15.0
   windows: ["1h", "3h"]
 checks:
+  # Add "private: true" to an entry to blur its name until clicked.
   - {name: "NAS web", type: http, target: "https://nas.lan", group: "servers"}
   - {name: "NAS ssh", type: ssh,  target: "nas.lan:22",      group: "servers"}
   - {name: "Router",  type: tcp,  target: "192.168.88.1:443", interval: "60s"}

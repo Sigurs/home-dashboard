@@ -127,6 +127,7 @@ Each `checks` entry:
 | `timeout` | `5s` | Per-run timeout. |
 | `expect_status` | `0` | http only: an extra status counted healthy on top of the 200–399 range. |
 | `tls_skip_verify` | `false` | http only: skip certificate verification. |
+| `private` | `false` | Blur the check's name until clicked (same reveal as the public IP and MACs) — for names that are sensitive on a shared screen. Status, latency and uptime stay visible. |
 
 ## build.sh
 

@@ -12,7 +12,18 @@
 			     without ≥2 recent results renders none. */}}
 			<span class="dot {{.Status}}" title="{{.Detail}}"
 				aria-label="{{.Name}}: {{.Status}}"></span>
+			{{/* Private checks (config private: true) blur the name
+			     until clicked — the same reveal mechanism as the public
+			     IP and MACs; app.js keeps the revealed state across
+			     the fragment swap. The name stays in the HTML: a
+			     visual hide for shared screens, not a security
+			     boundary. */}}
+			{{if .Private}}
+			<span class="check-name secret" data-reveal="{{.Name}}"
+				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Name}}</span>
+			{{else}}
 			<span class="check-name">{{.Name}}</span>
+			{{end}}
 			<span class="check-metric number">{{.LatencyText}}</span>
 			<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
 			{{.Sparkline}}

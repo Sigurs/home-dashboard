@@ -142,7 +142,7 @@ func TestUptimeAndPanelData(t *testing.T) {
 	checks := []config.Check{
 		{Name: "web", Type: "http", Target: "http://example.com", Interval: "30s", Timeout: "5s"},
 		{Name: "old", Type: "tcp", Target: "example.com:80", Interval: "30s", Timeout: "5s"},
-		{Name: "none", Type: "tcp", Target: "example.com:22", Group: "infra", Interval: "30s", Timeout: "5s"},
+		{Name: "none", Type: "tcp", Target: "example.com:22", Group: "infra", Interval: "30s", Timeout: "5s", Private: true},
 	}
 	groups, err := PanelData(ctx, testPool, checks)
 	if err != nil {
@@ -174,6 +174,10 @@ func TestUptimeAndPanelData(t *testing.T) {
 	none := groups[1].Checks[0]
 	if none.Status != StatusUnknown || none.LatencyText != "—" || none.UptimeText != "—" {
 		t.Errorf("none = %+v, want unknown with empty metrics", none)
+	}
+	// The per-check privacy flag reaches the rendered row.
+	if !none.Private || web.Private {
+		t.Errorf("private = none %v / web %v, want only the configured check private", none.Private, web.Private)
 	}
 
 	// Sparklines (§6): "web" has four results in the window → a sparkline;

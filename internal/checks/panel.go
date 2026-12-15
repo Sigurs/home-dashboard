@@ -33,6 +33,7 @@ type CheckStatus struct {
 	UptimeText  string        // "97.3%", or "—" without results in the last 24 h
 	Detail      string        // status or error text, shown as the dot's tooltip
 	Sparkline   template.HTML // the latency sparkline; empty without ≥2 recent results
+	Private     bool          // config private: blur the name until clicked
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -101,7 +102,7 @@ func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptim
 	byGroup := make(map[string][]CheckStatus)
 
 	for _, c := range checks {
-		st := CheckStatus{Name: c.Name, Status: StatusUnknown, LatencyText: "—", UptimeText: "—"}
+		st := CheckStatus{Name: c.Name, Status: StatusUnknown, LatencyText: "—", UptimeText: "—", Private: c.Private}
 		if r, ok := latest[c.Name]; ok {
 			st.Status = classify(r.OK,
 				time.Duration(r.LatencyMS)*time.Millisecond, r.CertExpiresAt, now, SlowThreshold)
