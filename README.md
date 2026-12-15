@@ -189,3 +189,7 @@ it cannot change anything on the router. Put the user and password in
 `config.yaml` under `mikrotik:` (see `config.example.yaml`); with HTTPS and
 a self-signed certificate, set `insecure_skip_verify: true` or point
 `ca_file` at the router's certificate.
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Redistributions and
+derivative works must keep the attribution in [NOTICE](NOTICE).

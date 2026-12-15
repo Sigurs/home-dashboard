@@ -52,12 +52,12 @@ func TestCollect(t *testing.T) {
 		t.Error("standard library license text is empty")
 	}
 	// The main module is listed too (§11 row 8: every module of the
-	// binary); it ships no license file.
+	// binary) with its own LICENSE.
 	main, ok := byModule["github.com/sigurs/home-dashboard"]
 	if !ok {
 		t.Error("licenses do not list the main module")
-	} else if main.LicenseName != "" || main.Text != "" {
-		t.Error("main module should have no license name/text")
+	} else if main.LicenseName != "Apache-2.0" || main.Text == "" {
+		t.Errorf("main module license name = %q, want Apache-2.0 with text", main.LicenseName)
 	}
 
 	// The module block is sorted by path (the stdlib and vendor entries
