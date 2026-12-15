@@ -1,0 +1,104 @@
+{{/* Todos panel (owner request): rendered inline on the index page only.
+     Deliberately NOT a /fragment section — the live-refresh loop would
+     clobber in-progress edits and open popovers. Two lists: the active
+     todos and the completed ones, the latter hidden by default behind a
+     checkbox + :has() disclosure (no JS) — the only reveal path. Owner
+     revision: none of the controls carry edit-only; add/edit/delete/
+     reorder all work outside edit mode. Due dates display as
+     dd.mm.yyyy (owner); the date inputs and the export JSON keep ISO
+     YYYY-MM-DD, which those formats require. */}}
+{{define "todos"}}
+<h2>Todos</h2>
+{{/* The quick-add row is always visible (owner revision: "todo should be
+     addable outside the edit mode") — one slim row posting the existing
+     create-todo route, PRG like every other form here. */}}
+<form class="todo-add" method="post" action="/todos">
+	<input name="title" placeholder="new todo" required maxlength="100" aria-label="Title">
+	<input type="date" name="due_date" aria-label="Due date">
+	<select name="priority" aria-label="Priority">
+		<option value="high">high</option>
+		<option value="medium" selected>medium</option>
+		<option value="low">low</option>
+	</select>
+	<button type="submit">Add</button>
+</form>
+<ul class="todos-list">
+	{{range .Todos.Active}}
+	<li class="todo" data-id="{{.ID}}">
+		<span class="drag-handle" aria-hidden="true">⠿</span>
+		{{/* The done toggle carries the explicit target state, so it
+		     works without JavaScript and a repeated submit is idempotent. */}}
+		<form class="todo-done" method="post" action="/todos/{{.ID}}/done">
+			<input type="hidden" name="done" value="true">
+			<button type="submit" aria-label="Mark {{.Title}} done">✓</button>
+		</form>
+		<span class="todo-title">{{.Title}}</span>
+		{{if .DueDate}}<span class="due{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
+		<span class="todo-prio prio-{{.Priority}}">{{.Priority}}</span>
+		<span class="todo-actions">
+			<details class="item-edit">
+				<summary aria-label="Edit {{.Title}}">✎</summary>
+				<form method="post" action="/todos/{{.ID}}">
+					<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
+					<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}" aria-label="Due date">
+					<select name="priority" aria-label="Priority">
+						<option value="high"{{if eq .Priority "high"}} selected{{end}}>high</option>
+						<option value="medium"{{if eq .Priority "medium"}} selected{{end}}>medium</option>
+						<option value="low"{{if eq .Priority "low"}} selected{{end}}>low</option>
+					</select>
+					<button type="submit">Save</button>
+				</form>
+			</details>
+			<form method="post" action="/todos/{{.ID}}/delete"
+				data-confirm="Delete {{.Title}}?">
+				<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+			</form>
+		</span>
+	</li>
+	{{end}}
+</ul>
+{{if .Todos.Completed}}
+{{/* Completed disclosure: the visually-hidden checkbox + label is the
+     project's edit-toggle idiom — pure CSS visibility, no JS. It is the
+     only reveal path (owner revision): every per-item control works
+     outside edit mode, so edit mode no longer reveals the list. */}}
+<input type="checkbox" id="show-completed" class="visually-hidden">
+<label for="show-completed" class="todo-completed-toggle">Show completed ({{len .Todos.Completed}})</label>
+<ul class="todos-completed">
+	{{range .Todos.Completed}}
+	<li class="todo done" data-id="{{.ID}}">
+		<span class="drag-handle" aria-hidden="true">⠿</span>
+		<form class="todo-done" method="post" action="/todos/{{.ID}}/done">
+			<input type="hidden" name="done" value="false">
+			<button type="submit" aria-label="Mark {{.Title}} not done">↺</button>
+		</form>
+		<span class="todo-title">{{.Title}}</span>
+		{{if .DueDate}}<span class="due{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
+		<span class="todo-prio prio-{{.Priority}}">{{.Priority}}</span>
+		<span class="todo-actions">
+			<details class="item-edit">
+				<summary aria-label="Edit {{.Title}}">✎</summary>
+				<form method="post" action="/todos/{{.ID}}">
+					<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
+					<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}" aria-label="Due date">
+					<select name="priority" aria-label="Priority">
+						<option value="high"{{if eq .Priority "high"}} selected{{end}}>high</option>
+						<option value="medium"{{if eq .Priority "medium"}} selected{{end}}>medium</option>
+						<option value="low"{{if eq .Priority "low"}} selected{{end}}>low</option>
+					</select>
+					<button type="submit">Save</button>
+				</form>
+			</details>
+			<form method="post" action="/todos/{{.ID}}/delete"
+				data-confirm="Delete {{.Title}}?">
+				<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+			</form>
+		</span>
+	</li>
+	{{end}}
+</ul>
+{{end}}
+{{if and (not .Todos.Active) (not .Todos.Completed)}}
+<p class="muted">No todos yet.</p>
+{{end}}
+{{end}}

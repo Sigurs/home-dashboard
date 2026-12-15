@@ -17,7 +17,11 @@
 		{{range .Mikrotik.NewDevices}}
 		<li>
 			{{if .Hostname}}<span class="device-name">{{.Hostname}}</span>{{else}}<span class="muted">unknown</span>{{end}}
-			<span class="number muted">{{.MAC}}</span>
+			{{/* Blurred until clicked (owner: privacy on a shared
+			    screen) — the same reveal mechanism as the public IP
+			    and the wifi client list. */}}
+			<span class="number muted secret" data-reveal="{{.MAC}}"
+				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.MAC}}</span>
 			<span class="number">{{.Address}}</span>
 			<span class="muted">{{.FirstSeenText}}</span>
 			{{/* Plain form POST, no JS (§6); CrossOriginProtection

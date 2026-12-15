@@ -19,6 +19,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
+	"github.com/sigurs/home-dashboard/internal/todos"
 	"github.com/sigurs/home-dashboard/internal/web"
 )
 
@@ -109,6 +110,7 @@ func run(configPath string) {
 
 	mux := web.NewMux(pool)
 	links.Register(mux, pool, cfg, poller)
+	todos.Register(mux, pool)
 	// The about page needs neither the database nor the config (§9).
 	about.Register(mux)
 

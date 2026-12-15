@@ -1082,6 +1082,148 @@ identical before and after.
   README's "one stack at a time" note stays true for the shared host port
   8080.
 
+### Post-plan: todos panel (owner request, OpenSpec change `add-todos`)
+
+Simple todos on the index page: title, optional due date, priority
+(high/medium/low), done state. Planned in `openspec/changes/add-todos/`
+(proposal, three spec deltas, design, tasks) before implementation.
+
+- **Schema**: `migrations/003_todos.sql` — `todos(id, title, due_date,
+  priority CHECK high/medium/low, done, position)`. `position` carries the
+  manual drag order, the same column the links tables use; new todos append
+  at `MAX(position)+1`.
+- **Store/handlers**: `internal/store/todos.go` (plain functions over the
+  pool, `ErrInvalidEntry` validation) and a new `internal/todos` package
+  mirroring `internal/links` (form CRUD + `POST /todos/{id}/done` +
+  `POST /api/todos/order`, all wrapped in `CrossOriginProtection`, PRG
+  303 with `?error=`). The done toggle carries the explicit target state
+  in a hidden form field — no blind flip, works without JS.
+- **Ordering**: drag reordering mirrors bookmarks/shortlinks exactly —
+  ⠿ drag handles (later revised: always visible — see the revision
+  entry below), the vendored SortableJS (~7 new app.js lines,
+  within the 250-line budget), one order endpoint per list. The panel
+  renders two lists (active / completed), each ordered by `position, id`;
+  one position column is safe because positions are only compared within
+  a list. Reordering needs JS, like the existing lists.
+- **Completed visibility**: hidden by default behind a "Show completed
+  (n)" checkbox + `:has()` disclosure (the project's edit-toggle idiom,
+  no JS); edit mode revealed the list via CSS so completed todos stayed
+  editable/deletable/reorderable — later revised: that reveal is gone,
+  the disclosure is the only reveal path (see the revision entry below).
+  A `<details>` element was the first sketch but cannot be forced open
+  without JS — recorded deviation (design.md Decision 5). State resets
+  on every page load.
+- **Urgency colours** (fixed thresholds, server-computed in
+  `todos.PanelData`): red = overdue or due today, yellow = due within the
+  next 3 days, green = further out; no due date or done renders neutral.
+  Priority badges use orange/blue/muted so red/yellow/green stay reserved
+  for urgency.
+- **Export/import**: `/api/export` gains `"todos":[…]` (always emitted,
+  `[]` when empty). `/api/import` replaces todos **only when the JSON
+  carries a `todos` key** — present (even `[]`) replaces in the same
+  transaction as the links/bookmarks; absent or null leaves stored todos
+  untouched, so pre-todos exports import without data loss (owner
+  directive; implemented as a pointer field, `ExportData.Todos`). The
+  top-bar popover's confirm text and placeholder were updated to match.
+- **Grid**: the wide layout gains a fifth row `"todos . ."` under the
+  bookmarks column; narrow screens keep the stacked flow — later
+  revised: replaced by the `.left-col` wrapper so the panel sits
+  directly under the bookmark card (see the revision entry below).
+- Deliberately not done (proposal non-goals): no URL field, no
+  "clear completed" bulk action, no seeding of todos, no search
+  integration, not a `/fragment/…` section (live swaps would clobber
+  in-progress edits), no config.
+- Verification: `./build.sh lint` and `./build.sh test` green (store,
+  handler, index-rendering and export/import tests, including the legacy
+  no-`todos`-key import and the reorder atomicity). `./build.sh smoke`
+  was not run — it calls `up`/`down`, which the owner asked to leave
+  alone while the deployment is live; the end-to-end click-through is
+  part of the owner's deploy check below.
+
+### Post-plan: chart now-highlight and wifi MAC blur (owner feedback)
+
+- **Electricity chart "now" highlight (owner: the current time should
+  stand out, "maybe by color"):** the slot containing `now` draws a
+  full-height `<rect class="now-band">` behind its bar (translucent
+  magenta, `fill-opacity: 0.15`) and the `now-line` became a solid
+  1.5 px magenta line (was a 1 px dashed `--fg` line — too subtle).
+  Magenta is unused by the price-class colours (green/yellow/red/cyan),
+  so it reads as "now" rather than as a price category. The band is
+  computed in `chartSVG` from the slot times; the DST chart test asserts
+  exactly one band (its synthetic `now` sits on slot 24's start).
+- **Wifi client MACs blurred (owner: like the public IP):** the reveal
+  mechanism was generalised — `data-reveal-ip` → `data-reveal`,
+  `revealedIPs`/`syncIPSecrets`/`toggleIPSecret` →
+  `revealedSecrets`/`syncSecrets`/`toggleSecret`, CSS `.ip-secret` →
+  `.secret` — and the wifi table's MAC cell uses the same span pattern
+  (blurred, click or Enter/Space reveals per value, keyboard-accessible,
+  hover keeps it blurred). The wifi panel is a fragment, so revealed
+  state survives swaps via the existing Set pattern. The MAC stays in
+  the HTML: a visual hide for shared screens, not a security boundary.
+  The devices panel's MACs got the same treatment (owner: yes).
+
+### Post-plan: todos layout and always-on controls (owner feedback)
+
+Owner, after seeing the implemented todos panel: *"Also the todo should be
+directly under the links thing - and todo should be addable outside the edit
+mode for easy add/edit/reorder"*. Both revisions went into the change
+artifacts first (proposal, the `todos`/`dashboard-server` deltas, design.md
+Decisions 4–6 and the risks), then into the code;
+`openspec validate add-todos --strict` stayed green throughout.
+
+- **Placement (owner: "directly under the links thing")**: the first
+  implementation used a fifth grid row (`"todos . ."`), which opened a
+  visible gap whenever the middle/right panels outgrew the bookmark card —
+  row 5 starts below row 4, not below the card. The bookmark area and the
+  todos panel now share a `.left-col` wrapper that owns the `bookmarks`
+  grid area: below 801 px it is `display: contents` (the stacked flow is
+  unchanged), above it a flex column with the grid's 0.75rem gap — the
+  todos panel sits snug under the bookmark card at any column height. The
+  wrapper is a DOM change, and `main > …` selectors match the element
+  tree, not the box tree, so two selectors adapted with it: the dashboard
+  density rule gained `main > .left-col > section.panel` (the todos panel
+  keeps the same padding/width treatment as before), and the two stale
+  entries left the margin-neutralising list.
+- **Controls outside edit mode (owner: "easy add/edit/reorder")**: the
+  todos panel is self-contained — a compact quick-add row (title + due
+  date + priority + Add, posting the existing `POST /todos` route with the
+  same PRG `?error=` flow), and per-row ⠿ handle, ✓/↺ toggle, ✎ popover
+  and 🗑 delete all render without `edit-only`. Bookmarks, short links and
+  groups keep their edit-mode gating. No app.js change: the Sortable init
+  already covered both todo lists, and the 250-line budget is untouched.
+- **Completed visibility, decided and recorded**: the first draft revealed
+  the completed list in edit mode because completed todos then had no
+  other way to stay editable. With every control always available that
+  rationale is gone, so the `body:has(#edit-toggle:checked)` reveal was
+  removed — the "Show completed (n)" disclosure is the only reveal path
+  (design.md Decision 5; the spec delta says so explicitly).
+- Tests: the index-rendering tests assert the wrapper order
+  (wrapper → bookmarks → todos → status-checks) and the ungated controls
+  (quick-add row present; no `edit-only` inside either todo list); the
+  completed-list slice is bounded at the section end so those checks only
+  see the panel. `./build.sh lint` and `./build.sh test` green;
+  `./build.sh smoke` still not run (owner constraint, as above).
+
+### Post-plan: button house style and dd.mm.yyyy due dates (owner feedback)
+
+- **Buttons (owner: the todos Add, 🗑 delete and Save buttons "do not
+  fit the style"):** the app had no button styling at all — every
+  `<button>` rendered as the browser's default light-grey 3-D box
+  against the dark glass theme; the todos panel was simply the first
+  place one was always visible. One quiet base style now covers every
+  form button in the app (add rows, the popover Save/Add/Import
+  buttons, the device Acknowledge button): `--bg-hl` background,
+  `--border` 1 px, 4 px radius, cyan on hover and keyboard focus. The
+  small icon buttons in the todo rows (✓/↺/🗑) keep a flatter variant
+  (`.todo-done button, .todo-actions button`) with the same cyan hover.
+  `color-scheme: dark` joined `:root` so the native date-picker and
+  select chrome render dark too.
+- **Due-date display (owner: "dd.mm.yyyy"):** the todos panel renders
+  due dates with the Go layout `02.01.2006`. The date inputs and the
+  export/import JSON keep ISO `YYYY-MM-DD` — the input's value format
+  and the machine-readable format are fixed by the platform and the
+  export contract; only the visible label changed.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1100,6 +1242,13 @@ identical before and after.
 
 ## Owner must check by hand
 
+- **Todos panel (post-plan).** Verified with tests only, never in a
+  browser. After deploying: create/edit/delete a todo, toggle ✓/↺, drag
+  reordering in edit mode (⠿ handles appear), the "Show completed (n)"
+  disclosure and its edit-mode reveal, the urgency colours (overdue/today
+  red, ≤3 days yellow, beyond green), and export → import round trip —
+  plus the stale-export case: import JSON **without** a `todos` key must
+  leave the todos in place.
 - **Visual look (all phases).** Everything was verified with curl and
   unit tests, never in a browser. Run `./build.sh up` and open
   http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,

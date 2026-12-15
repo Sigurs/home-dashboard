@@ -290,10 +290,13 @@ func reorder(ctx context.Context, pool *pgxpool.Pool, table string, ids []int64,
 }
 
 // ExportData is the §6 export/import shape: no ids and no positions, those
-// are assigned on import.
+// are assigned on import. Todos is a pointer so import can tell an absent
+// `todos` key (nil — a pre-todos export: stored todos stay untouched) from
+// an empty array (clears them); export always sets it.
 type ExportData struct {
 	ShortLinks []ExportShortLink `json:"shortlinks"`
 	Groups     []ExportGroup     `json:"groups"`
+	Todos      *[]ExportTodo     `json:"todos"`
 }
 
 // ExportShortLink is one exported short link.
@@ -315,6 +318,15 @@ type ExportBookmark struct {
 	URL         string `json:"url"`
 	Description string `json:"description,omitempty"`
 	IconURL     string `json:"icon_url,omitempty"`
+}
+
+// ExportTodo is one exported todo. The due date is a YYYY-MM-DD string
+// (empty = no due date), so the JSON stays round-trip stable.
+type ExportTodo struct {
+	Title    string `json:"title"`
+	DueDate  string `json:"due_date,omitempty"`
+	Priority string `json:"priority"`
+	Done     bool   `json:"done"`
 }
 
 // Export returns everything as the §6 JSON shape.
@@ -344,6 +356,21 @@ func Export(ctx context.Context, pool *pgxpool.Pool) (ExportData, error) {
 		}
 		data.Groups = append(data.Groups, eg)
 	}
+	// Todos always appear in the export (empty list included), so a round
+	// trip is byte-stable and an import of a current export restores them.
+	todos := []ExportTodo{}
+	tds, err := ListTodos(ctx, pool)
+	if err != nil {
+		return data, err
+	}
+	for _, td := range tds {
+		et := ExportTodo{Title: td.Title, Priority: td.Priority, Done: td.Done}
+		if td.DueDate != nil {
+			et.DueDate = td.DueDate.Format("2006-01-02")
+		}
+		todos = append(todos, et)
+	}
+	data.Todos = &todos
 	return data, nil
 }
 
@@ -362,6 +389,16 @@ func Import(ctx context.Context, pool *pgxpool.Pool, data ExportData) error {
 		}
 		for _, b := range g.Bookmarks {
 			if err := ValidateEntry(b.Title, b.URL); err != nil {
+				return err
+			}
+		}
+	}
+	// Todos are validated only when the key is present: an import without
+	// it leaves the stored todos untouched (owner: a stale pre-todos
+	// export must not wipe them).
+	if data.Todos != nil {
+		for _, td := range *data.Todos {
+			if err := validateTodo(td.Title, td.Priority, td.DueDate); err != nil {
 				return err
 			}
 		}
@@ -397,6 +434,25 @@ func Import(ctx context.Context, pool *pgxpool.Pool, data ExportData) error {
 				VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6)`,
 				groupID, strings.TrimSpace(b.Title), strings.TrimSpace(b.URL),
 				strings.TrimSpace(b.Description), strings.TrimSpace(b.IconURL), j); err != nil {
+				return err
+			}
+		}
+	}
+	// Only when the import carried a todos key: replace the stored todos
+	// in the same transaction (an empty array clears them).
+	if data.Todos != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM todos`); err != nil {
+			return err
+		}
+		for i, td := range *data.Todos {
+			due, err := parseDueDate(strings.TrimSpace(td.DueDate))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO todos (title, due_date, priority, done, position)
+				VALUES ($1, $2, $3, $4, $5)`,
+				strings.TrimSpace(td.Title), due, strings.TrimSpace(td.Priority), td.Done, i); err != nil {
 				return err
 			}
 		}

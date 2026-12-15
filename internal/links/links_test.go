@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,6 +20,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/mikrotik/fixtures"
 	"github.com/sigurs/home-dashboard/internal/store"
+	"github.com/sigurs/home-dashboard/internal/todos"
 	embedweb "github.com/sigurs/home-dashboard/internal/web"
 	"github.com/sigurs/home-dashboard/web"
 )
@@ -72,6 +74,9 @@ func TestMain(m *testing.M) {
 	testPoller = mikrotik.NewPoller(testPool, mikrotikCfg)
 	testPoller.PollOnce(context.Background())
 	Register(testMux, testPool, &config.Config{}, testPoller)
+	// Wire the todos routes too, the way cmd/dashboard/main.go does, so
+	// the index tests and the cross-origin path list see the full mux.
+	todos.Register(testMux, testPool)
 	code := m.Run()
 	testPool.Close()
 	fixtureSrv.Close()
@@ -117,11 +122,11 @@ func throwawayDatabase(ctx context.Context, dbURL string) (string, func(), error
 	return testURL.String(), cleanup, nil
 }
 
-// resetTables empties the link and router tables between tests so they stay
-// independent.
+// resetTables empties the link, todo and router tables between tests so they
+// stay independent.
 func resetTables(t *testing.T) {
 	t.Helper()
-	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "devices", "wan_samples"} {
+	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "todos", "devices", "wan_samples"} {
 		if _, err := testPool.Exec(context.Background(),
 			"TRUNCATE "+table+" RESTART IDENTITY CASCADE"); err != nil {
 			t.Fatalf("truncate %s: %v", table, err)
@@ -514,7 +519,8 @@ func TestCrossOriginPOSTForbidden(t *testing.T) {
 	resetTables(t)
 
 	paths := []string{"/shortlinks", "/groups", "/bookmarks",
-		"/api/shortlinks/order", "/api/groups/order", "/api/bookmarks/order", "/api/import"}
+		"/api/shortlinks/order", "/api/groups/order", "/api/bookmarks/order", "/api/import",
+		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order"}
 	for _, path := range paths {
 		req := httptest.NewRequest(http.MethodPost, path,
 			strings.NewReader(`{"ids":[1]}`))
@@ -561,6 +567,18 @@ func TestExportImportRoundTrip(t *testing.T) {
 		"https://jellyfin.example.com", "Movies", ""); err != nil {
 		t.Fatal(err)
 	}
+	// Todos ride along: one undated high-priority todo with a due date,
+	// one done low-priority todo without.
+	if _, err := store.CreateTodo(ctx, testPool, "Buy milk", "high", "2030-01-15"); err != nil {
+		t.Fatal(err)
+	}
+	doneTodo, err := store.CreateTodo(ctx, testPool, "Old chore", "low", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetTodoDone(ctx, testPool, doneTodo.ID, true); err != nil {
+		t.Fatal(err)
+	}
 
 	// Export.
 	rec := get(t, "/api/export")
@@ -574,6 +592,16 @@ func TestExportImportRoundTrip(t *testing.T) {
 	if len(exported.ShortLinks) != 1 || len(exported.Groups) != 1 ||
 		len(exported.Groups[0].Bookmarks) != 1 {
 		t.Fatalf("unexpected export shape: %+v", exported)
+	}
+	if exported.Todos == nil || len(*exported.Todos) != 2 {
+		t.Fatalf("export missing todos: %+v", exported.Todos)
+	}
+	if td := (*exported.Todos)[0]; td.Title != "Buy milk" || td.DueDate != "2030-01-15" ||
+		td.Priority != "high" || td.Done {
+		t.Errorf("exported todo = %+v", td)
+	}
+	if td := (*exported.Todos)[1]; td.DueDate != "" || !td.Done {
+		t.Errorf("exported done todo = %+v", td)
 	}
 
 	// Wipe everything, then import the export back (raw JSON body, as curl
@@ -616,6 +644,83 @@ func TestImportFormRedirects(t *testing.T) {
 	links, _ := store.ListShortLinks(context.Background(), testPool)
 	if len(links) != 1 || links[0].Title != "Form" {
 		t.Errorf("form import did not replace data: %+v", links)
+	}
+
+	// The no-JS textarea form imports todos too when the JSON carries the
+	// key (owner: key-presence semantics — the form above has no todos
+	// key and must leave the stored todos untouched).
+	ctx := context.Background()
+	if _, err := store.CreateTodo(ctx, testPool, "Keep me", "medium", ""); err != nil {
+		t.Fatal(err)
+	}
+	form = url.Values{"json": {`{"shortlinks":[],"groups":[],"todos":[{"title":"Imported","priority":"high","done":false}]}`}}
+	req = httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	testMux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("form import with todos = %d, want 303", rec.Code)
+	}
+	todos, _ := store.ListTodos(ctx, testPool)
+	if len(todos) != 1 || todos[0].Title != "Imported" || todos[0].Priority != "high" {
+		t.Errorf("form import did not replace todos: %+v", todos)
+	}
+}
+
+// An import JSON without a todos key (an export from before todos
+// existed) replaces the links and bookmarks but leaves the stored todos
+// untouched (owner: a stale export must not wipe todos).
+func TestImportWithoutTodosKeyLeavesTodos(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	kept, err := store.CreateTodo(ctx, testPool, "Keep me", "medium", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"shortlinks":[{"title":"Legacy","url":"https://legacy.example.com"}],"groups":[]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	testMux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy import = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	todos, _ := store.ListTodos(ctx, testPool)
+	if len(todos) != 1 || todos[0].ID != kept.ID {
+		t.Errorf("legacy import touched todos: %+v", todos)
+	}
+	links, _ := store.ListShortLinks(ctx, testPool)
+	if len(links) != 1 || links[0].Title != "Legacy" {
+		t.Errorf("legacy import did not replace links: %+v", links)
+	}
+}
+
+// An invalid todo rejects the whole import atomically: the previous data,
+// links and todos alike, is untouched (same contract as an invalid link).
+func TestImportInvalidTodoRejected(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	if _, err := store.CreateShortLink(ctx, testPool, "Good", "https://good.example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Keep me", "medium", ""); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"shortlinks":[],"groups":[],"todos":[{"title":"Bad","priority":"urgent","done":false}]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/import", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	testMux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("import with invalid todo = %d, want 400: %s", rec.Code, rec.Body)
+	}
+	todos, _ := store.ListTodos(ctx, testPool)
+	if len(todos) != 1 || todos[0].Title != "Keep me" {
+		t.Errorf("invalid import changed todos: %+v", todos)
+	}
+	links, _ := store.ListShortLinks(ctx, testPool)
+	if len(links) != 1 || links[0].Title != "Good" {
+		t.Errorf("invalid import changed links: %+v", links)
 	}
 }
 
@@ -700,6 +805,186 @@ func TestIndexPage(t *testing.T) {
 	// Icons fall back to the origin favicon when icon_url is empty (§6).
 	if !strings.Contains(body, "https://argo.example.com/favicon.ico") {
 		t.Error("index page does not use the origin favicon fallback")
+	}
+}
+
+// --- Todos panel -------------------------------------------------------------------
+
+func TestIndexRendersTodosPanel(t *testing.T) {
+	// The todos panel is server-rendered on the index page: urgency
+	// classes on the due dates, priority badges, and the completed todo
+	// behind the "Show completed" disclosure — never in the main list.
+	resetTables(t)
+	ctx := context.Background()
+	day := func(offset int) string {
+		return time.Now().AddDate(0, 0, offset).Format("2006-01-02")
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Overdue errand", "high", day(-1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Due today", "medium", day(0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Soon task", "low", day(2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Later task", "medium", day(10)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTodo(ctx, testPool, "Undated chore", "high", ""); err != nil {
+		t.Fatal(err)
+	}
+	doneTodo, err := store.CreateTodo(ctx, testPool, "Done chore", "low", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetTodoDone(ctx, testPool, doneTodo.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := get(t, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{">Todos<", "due-red", "due-yellow", "due-green",
+		"prio-high", "prio-medium", "prio-low",
+		`id="show-completed"`, "Show completed (1)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page is missing %q", want)
+		}
+	}
+
+	// The active list and the completed section are separate: the done
+	// todo lives only in the completed section (hidden by CSS by default
+	// behind the disclosure — the only reveal path).
+	mainStart := strings.Index(body, `<ul class="todos-list">`)
+	completedStart := strings.Index(body, `<ul class="todos-completed">`)
+	if mainStart == -1 || completedStart == -1 || completedStart < mainStart {
+		t.Fatalf("todos lists not rendered in order: main=%d completed=%d", mainStart, completedStart)
+	}
+	mainList := body[mainStart:completedStart]
+	// Bound the completed slice at the todos section's end so the
+	// control checks below only see the panel.
+	completedEnd := strings.Index(body[completedStart:], "</section>")
+	if completedEnd == -1 {
+		t.Fatal("todos section is not closed")
+	}
+	completedList := body[completedStart : completedStart+completedEnd]
+	for _, want := range []string{"Overdue errand", "Due today", "Soon task", "Later task", "Undated chore"} {
+		if !strings.Contains(mainList, want) {
+			t.Errorf("active list is missing %q", want)
+		}
+	}
+	if strings.Contains(mainList, "Done chore") {
+		t.Error("completed todo leaked into the active list")
+	}
+	if !strings.Contains(completedList, "Done chore") {
+		t.Error("completed section is missing the done todo")
+	}
+
+	// Owner revision: the panel's controls are always visible — the
+	// quick-add row posts the create route, and every row carries its
+	// handle and actions without any edit-mode gating.
+	if !strings.Contains(body, `class="todo-add"`) || !strings.Contains(body, `action="/todos"`) {
+		t.Error("index page is missing the always-visible quick-add row")
+	}
+	for name, list := range map[string]string{"active": mainList, "completed": completedList} {
+		for _, want := range []string{"drag-handle", "todo-done", "todo-actions", "item-edit", "/delete"} {
+			if !strings.Contains(list, want) {
+				t.Errorf("%s todo list is missing %q (controls must work outside edit mode)", name, want)
+			}
+		}
+		if strings.Contains(list, "edit-only") {
+			t.Errorf("%s todo list still gates a control behind edit mode", name)
+		}
+	}
+}
+
+// Owner revision: the todos panel sits directly under the bookmark groups —
+// both inside the .left-col wrapper that owns the bookmarks grid area
+// (app.css), so no gap opens between them whatever height the middle and
+// right columns have.
+func TestIndexTodosWrappedWithBookmarks(t *testing.T) {
+	resetTables(t)
+	body := get(t, "/").Body.String()
+	wrapper := strings.Index(body, `<div class="left-col">`)
+	bookmarks := strings.Index(body, `<section class="bookmarks-area"`)
+	todos := strings.Index(body, `<section class="panel todos"`)
+	checks := strings.Index(body, `<section class="panel status-checks"`)
+	if wrapper == -1 || bookmarks == -1 || todos == -1 || checks == -1 {
+		t.Fatalf("expected structure not found: wrapper=%d bookmarks=%d todos=%d checks=%d",
+			wrapper, bookmarks, todos, checks)
+	}
+	if !(wrapper < bookmarks && bookmarks < todos && todos < checks) {
+		t.Errorf("expected wrapper → bookmarks → todos → status-checks order, got %d/%d/%d/%d",
+			wrapper, bookmarks, todos, checks)
+	}
+}
+
+func TestIndexTodosEmptyState(t *testing.T) {
+	// No todos: the empty-state line and no disclosure (it would disclose
+	// nothing). With the only todo done, the disclosure appears with its
+	// count.
+	resetTables(t)
+	ctx := context.Background()
+
+	body := get(t, "/").Body.String()
+	if !strings.Contains(body, "No todos yet.") {
+		t.Error("empty todos: no empty-state message")
+	}
+	if strings.Contains(body, "show-completed") {
+		t.Error("empty todos: disclosure rendered with nothing to disclose")
+	}
+
+	td, err := store.CreateTodo(ctx, testPool, "Only todo", "medium", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = get(t, "/").Body.String()
+	if strings.Contains(body, "No todos yet.") {
+		t.Error("with one todo: empty-state message still shown")
+	}
+	if strings.Contains(body, "show-completed") {
+		t.Error("no completed todos: disclosure still rendered")
+	}
+	if err := store.SetTodoDone(ctx, testPool, td.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	body = get(t, "/").Body.String()
+	if !strings.Contains(body, `id="show-completed"`) || !strings.Contains(body, "Show completed (1)") {
+		t.Error("completed todo: disclosure not rendered with its count")
+	}
+
+	// A failing todos query degrades the panel to its empty state and
+	// never fails the page (same contract as the other panels). Break it
+	// by dropping the table, then re-apply migration 003 for the tests
+	// that follow.
+	if _, err := testPool.Exec(ctx, `DROP TABLE todos`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testPool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 3`); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, "/")
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET / with a broken todos table = %d, want 200", rec.Code)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "No todos yet.") {
+		t.Error("degraded todos panel does not render the empty state")
+	}
+	if err := store.Migrate(ctx, testPool); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFragmentTodosNotLive(t *testing.T) {
+	// The todos panel is deliberately not a live /fragment section (a
+	// periodic swap would clobber in-progress edits), so its name 404s
+	// like any other name outside the whitelist.
+	rec := get(t, "/fragment/todos")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("GET /fragment/todos = %d, want 404", rec.Code)
 	}
 }
 

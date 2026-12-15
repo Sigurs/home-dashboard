@@ -20,6 +20,10 @@
 	--magenta: #bb9af7;
 	--teal: #73daca;
 
+	/* Native form chrome (the date-picker, select menus) renders dark
+	   to match the theme. */
+	color-scheme: dark;
+
 	/* Glass layers (owner request: transparency — Tokyo Night as
 	   inspiration, not law; see NOTES.md). The rgba values are the palette
 	   colours above with alpha added, so the look stays on-palette. They
@@ -54,6 +58,29 @@ a:hover,
 a:focus-visible {
 	color: var(--cyan);
 	text-decoration: underline;
+}
+
+/* Buttons: the app had no button styling, so every <button> rendered as
+   the browser's default light-grey 3-D box against the dark glass theme
+   (owner: the todos Add, 🗑 delete and Save buttons "do not fit the
+   style"). One quiet base style covers every form button — add rows,
+   the popover Save/Add/Import buttons, the device Acknowledge button;
+   the small icon buttons in the todo rows use the flatter variant
+   further down. */
+button {
+	cursor: pointer;
+	font: inherit;
+	background: var(--bg-hl);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 0.25rem 0.6rem;
+}
+
+button:hover,
+button:focus-visible {
+	border-color: var(--cyan);
+	color: var(--cyan);
 }
 
 /* Slim dark scrollbars (owner: the browser defaults looked ugly against
@@ -235,7 +262,11 @@ h3 {
 
 .item-edit input,
 .add-new input,
-.add-group input {
+.add-group input,
+.todo-add input,
+.item-edit select,
+.add-new select,
+.todo-add select {
 	background: var(--bg-dark);
 	color: var(--fg);
 	border: 1px solid var(--border);
@@ -339,6 +370,140 @@ section.panel.group {
 
 .add-group input {
 	flex: 1;
+}
+
+/* --- todos panel (owner request) -------------------------------------------
+   The rows follow the bookmark idiom: drag handle, done toggle, title,
+   due date with urgency colour, priority badge, edit and delete — all of
+   them visible outside edit mode (owner revision: the panel is
+   self-contained, the global ✎ toggle changes nothing in it). The
+   completed list is hidden by default behind the #show-completed
+   checkbox — the project's :has() idiom, no JS — and that disclosure is
+   the only reveal path. */
+
+.todos-list,
+.todos-completed {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.todo {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	border-radius: 6px;
+	padding: 0.3rem 0.4rem;
+}
+
+.todo-title {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.todo-done {
+	display: inline-flex;
+}
+
+/* The done toggle (✓/↺) and the row icon buttons (🗑) are visible in
+   normal mode, so they get a quiet on-palette variant instead of the
+   base button style. */
+.todo-done button,
+.todo-actions button {
+	cursor: pointer;
+	font-size: 0.9rem;
+	line-height: 1;
+	background: none;
+	border: 1px solid var(--border);
+	color: var(--fg-dim);
+	border-radius: 4px;
+	padding: 0.15rem 0.35rem;
+}
+
+.todo-done button:hover,
+.todo-done button:focus-visible,
+.todo-actions button:hover,
+.todo-actions button:focus-visible {
+	border-color: var(--cyan);
+	color: var(--cyan);
+}
+
+.todo-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin-left: auto;
+}
+
+/* Due-date urgency (fixed thresholds, owner request): red = overdue or
+   due today, yellow = within the next 3 days, green = further out;
+   no due date or done renders neutral. */
+.due {
+	font-size: 0.85rem;
+	color: var(--fg-dim);
+}
+
+.due-red { color: var(--red); }
+.due-yellow { color: var(--yellow); }
+.due-green { color: var(--green); }
+
+/* Priority badges: text badges on the existing palette — high orange,
+   medium blue, low muted; red/yellow/green stay reserved for urgency
+   (design.md Decision 7). */
+.todo-prio {
+	font-size: 0.75rem;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	padding: 0 0.3rem;
+}
+
+.prio-high { color: var(--orange); }
+.prio-medium { color: var(--blue); }
+.prio-low { color: var(--fg-dim); }
+
+/* Completed todos: hidden by default; the disclosure checkbox reveals
+   them — the only reveal path (owner revision: every per-item control
+   works outside edit mode, so the old edit-mode reveal is gone). CSS
+   only — a closed <details> could not be forced open without JS, hence
+   the checkbox pattern. */
+.todos-completed {
+	display: none;
+}
+
+body:has(#show-completed:checked) .todos-completed {
+	display: flex;
+}
+
+.todo-completed-toggle {
+	cursor: pointer;
+	color: var(--fg-dim);
+	font-size: 0.9rem;
+	user-select: none;
+}
+
+.todo.done {
+	color: var(--fg-dim);
+}
+
+.todo.done .todo-title {
+	text-decoration: line-through;
+}
+
+/* The quick-add row (owner revision: add without edit mode) is one slim
+   row under the heading — the .add-group idiom. */
+.todo-add {
+	display: flex;
+	gap: 0.3rem;
+	margin: 0 0 0.5rem;
+}
+
+.todo-add input[name="title"] {
+	flex: 1;
+	min-width: 0;
 }
 
 /* Export/import: a popover in the top bar (was a full panel that only
@@ -578,7 +743,12 @@ section.panel.group {
 }
 
 .midnight-line { stroke: var(--comment); stroke-width: 1; }
-.now-line { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 3; }
+/* The slot containing "now" (owner: the current time should stand out):
+   a translucent magenta column band plus a solid magenta line. Magenta
+   is unused by the price-class colours (green/yellow/red/cyan), so it
+   reads as "now" rather than as a price category. */
+.now-band { fill: var(--magenta); fill-opacity: 0.15; }
+.now-line { stroke: var(--magenta); stroke-width: 1.5; }
 
 .windows {
 	border-collapse: collapse;
@@ -645,18 +815,18 @@ section.panel.group {
 	padding: 0.15rem 1rem 0.15rem 0;
 }
 
-/* Public IP (internet panel): blurred until clicked (owner: privacy on
-   a shared screen). Hover keeps it blurred on purpose — no teaser of
-   the digits. The reveal state lives in app.js — the 10 s fragment swap
-   would otherwise reset a toggled class. */
-.ip-secret {
+/* Secrets (public IP in the internet panel, wifi client MACs): blurred
+   until clicked (owner: privacy on a shared screen). Hover keeps them
+   blurred on purpose — no teaser of the digits. The reveal state lives
+   in app.js — the fragment swaps would otherwise reset a toggled class. */
+.secret {
 	filter: blur(5px);
 	cursor: pointer;
 	user-select: none;
 	transition: filter 0.15s ease;
 }
 
-.ip-secret.revealed {
+.secret.revealed {
 	filter: none;
 	user-select: text;
 }
@@ -745,8 +915,10 @@ section.panel.group {
    layout, recorded in NOTES.md) ---------------------------------------------
 
    On screens wider than 800 px the index page becomes a fixed-viewport
-   grid: the tiles row on top, the bookmark groups in the left column,
-   the six live panels in two columns on the right. Every card is sized
+   grid: the tiles row on top, the bookmark groups and the todos panel in
+   the left column (owner revision: the todos sit directly under the
+   bookmark card — the .left-col wrapper owns the column), the six live
+   panels in two columns on the right. Every card is sized
    to its content and the grid packs to the top, so nothing stretches
    and nothing scrolls on a normal window (the main area scrolling is
    only a safety valve for very short ones). Narrow screens keep the
@@ -754,6 +926,14 @@ section.panel.group {
    too (owner: toggling the pencil must not re-layout the page) — its
    controls appear in place and its forms open as anchored popovers.
    The about page is not .dashboard-page and keeps its own flow. */
+
+/* The left-column wrapper (owner revision): the bookmark area and the
+   todos panel stack inside it. Below 801 px it is layout-neutral
+   (display: contents — the children lay out exactly as without it), so
+   the stacked flow is unchanged. */
+.left-col {
+	display: contents;
+}
 
 @media (min-width: 801px) {
 	body.dashboard-page {
@@ -797,14 +977,21 @@ section.panel.group {
 		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
 	}
 
-	.bookmarks-area {
+	/* The wrapper owns the bookmarks area (owner revision): the
+	   bookmark card and the todos panel stack inside it with the
+	   grid's gap, so the todos panel sits directly under the bookmark
+	   card whatever height the middle/right panels have. Content
+	   height, not stretched down the column (owner: no cards longer
+	   than their content). Overflow stays visible so edit-mode
+	   popovers are not clipped. */
+	.left-col {
 		grid-area: bookmarks;
-		/* Content height, not stretched down the column (owner: no
-		   cards longer than their content). Overflow stays visible
-		   so edit-mode popovers are not clipped. */
 		align-self: start;
 		min-width: 0;
 		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
 	}
 
 	.status-checks { grid-area: checks; }
@@ -816,9 +1003,10 @@ section.panel.group {
 
 	/* The grid gap is the only spacing in dashboard mode; the flow-mode
 	   margins above are neutralised here (they return in the stacked
-	   fallback for narrow screens). */
+	   fallback for narrow screens). The bookmark area and the todos
+	   panel live in the .left-col wrapper now — neither has a
+	   flow-mode margin, and the wrapper's flex gap spaces them. */
 	main > .tiles,
-	main > .bookmarks-area,
 	main > .status-checks,
 	main > .electricity,
 	main > .router-internet,
@@ -833,8 +1021,10 @@ section.panel.group {
 	   unexpectedly long content (the wifi table opened with many
 	   clients) grows the row and the main area scrolls instead —
 	   that is the safety valve. The 40 rem prose cap does not apply
-	   to dashboard panels. */
-	body.dashboard-page main > section.panel {
+	   to dashboard panels. The todos panel is nested in the .left-col
+	   wrapper, hence the second selector. */
+	body.dashboard-page main > section.panel,
+	body.dashboard-page main > .left-col > section.panel {
 		min-width: 0;
 		min-height: 0;
 		max-width: none;

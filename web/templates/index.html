@@ -68,11 +68,14 @@
 				<summary class="icon-btn" title="Export / import" aria-label="Export and import">⋯</summary>
 				<div class="popover">
 					<p><a href="/api/export">Export as JSON</a></p>
+					{{/* The confirm text names the todos condition
+					     explicitly: an import without a "todos" key
+					     leaves the stored todos untouched. */}}
 					<form method="post" action="/api/import"
-						data-confirm="Replace ALL short links and bookmarks with the imported JSON?">
-						<label for="import-json">Import (replaces everything)</label>
+						data-confirm="Replace short links, bookmarks — and todos when the JSON contains them — with the imported JSON?">
+						<label for="import-json">Import JSON</label>
 						<textarea id="import-json" name="json" rows="6" required
-							placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}]}'></textarea>
+							placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}],"todos":[{"title":…,"due_date":…,"priority":…,"done":…}]}'></textarea>
 						<button type="submit">Import</button>
 					</form>
 				</div>
@@ -89,77 +92,90 @@
 			{{template "tiles" .}}
 		</section>
 
-		<section class="bookmarks-area" aria-label="Bookmark groups">
-			<div id="groups-grid" class="groups-grid">
-				{{range .Groups}}
-				<section class="panel group" data-id="{{.ID}}" data-search="{{.Name}}">
-					<h2>{{.Name}}
-						<span class="edit-only group-actions">
-							<span class="drag-handle" aria-hidden="true">⠿</span>
-							<details class="item-edit">
-								<summary aria-label="Rename group">✎</summary>
-								<form method="post" action="/groups/{{.ID}}">
-									<input name="name" value="{{.Name}}" required maxlength="100" aria-label="Group name">
-									<button type="submit">Save</button>
-								</form>
-							</details>
-							<form method="post" action="/groups/{{.ID}}/delete"
-								data-confirm="Delete group {{.Name}} and all its bookmarks?">
-								<button type="submit" aria-label="Delete group {{.Name}}">🗑</button>
-							</form>
-						</span>
-					</h2>
-					<ul class="bookmarks" data-group-id="{{.ID}}">
-						{{range .Bookmarks}}
-						<li class="bookmark" data-id="{{.ID}}"
-							data-search="{{.Title}} {{.URL}} {{.Description}}">
-							<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
-							<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
-								src="{{faviconURL .IconURL .URL}}">
-							<div>
-								<a href="{{.URL}}">{{.Title}}</a>
-								{{if .Description}}<p class="muted description">{{.Description}}</p>{{end}}
-							</div>
-							<span class="edit-only bookmark-actions">
+		{{/* Owner revision: the bookmark area and the todos panel
+		     share this wrapper — it owns the `bookmarks` grid area and
+		     stacks its children with the grid's gap, so the todos panel
+		     sits directly under the bookmark card (app.css .left-col). */}}
+		<div class="left-col">
+			<section class="bookmarks-area" aria-label="Bookmark groups">
+				<div id="groups-grid" class="groups-grid">
+					{{range .Groups}}
+					<section class="panel group" data-id="{{.ID}}" data-search="{{.Name}}">
+						<h2>{{.Name}}
+							<span class="edit-only group-actions">
+								<span class="drag-handle" aria-hidden="true">⠿</span>
 								<details class="item-edit">
-									<summary aria-label="Edit {{.Title}}">✎</summary>
-									<form method="post" action="/bookmarks/{{.ID}}">
-										<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
-										<input name="url" value="{{.URL}}" required aria-label="URL">
-										<input name="description" value="{{.Description}}" aria-label="Description">
-										<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)" aria-label="Icon URL">
+									<summary aria-label="Rename group">✎</summary>
+									<form method="post" action="/groups/{{.ID}}">
+										<input name="name" value="{{.Name}}" required maxlength="100" aria-label="Group name">
 										<button type="submit">Save</button>
 									</form>
 								</details>
-								<form class="edit-only" method="post" action="/bookmarks/{{.ID}}/delete"
-									data-confirm="Delete {{.Title}}?">
-									<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+								<form method="post" action="/groups/{{.ID}}/delete"
+									data-confirm="Delete group {{.Name}} and all its bookmarks?">
+									<button type="submit" aria-label="Delete group {{.Name}}">🗑</button>
 								</form>
 							</span>
-						</li>
-						{{end}}
-						<li class="edit-only add-new">
-							<details>
-								<summary aria-label="Add bookmark">+</summary>
-								<form method="post" action="/bookmarks">
-									<input type="hidden" name="group_id" value="{{.ID}}">
-									<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
-									<input name="url" placeholder="https://…" required aria-label="URL">
-									<input name="description" placeholder="description (optional)" aria-label="Description">
-									<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
-									<button type="submit">Add</button>
-								</form>
-							</details>
-						</li>
-					</ul>
-				</section>
-				{{end}}
-			</div>
-			<form class="edit-only add-group" method="post" action="/groups">
-				<input name="name" placeholder="new group name" required maxlength="100" aria-label="Group name">
-				<button type="submit">Add group</button>
-			</form>
-		</section>
+						</h2>
+						<ul class="bookmarks" data-group-id="{{.ID}}">
+							{{range .Bookmarks}}
+							<li class="bookmark" data-id="{{.ID}}"
+								data-search="{{.Title}} {{.URL}} {{.Description}}">
+								<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
+								<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
+									src="{{faviconURL .IconURL .URL}}">
+								<div>
+									<a href="{{.URL}}">{{.Title}}</a>
+									{{if .Description}}<p class="muted description">{{.Description}}</p>{{end}}
+								</div>
+								<span class="edit-only bookmark-actions">
+									<details class="item-edit">
+										<summary aria-label="Edit {{.Title}}">✎</summary>
+										<form method="post" action="/bookmarks/{{.ID}}">
+											<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
+											<input name="url" value="{{.URL}}" required aria-label="URL">
+											<input name="description" value="{{.Description}}" aria-label="Description">
+											<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)" aria-label="Icon URL">
+											<button type="submit">Save</button>
+										</form>
+									</details>
+									<form class="edit-only" method="post" action="/bookmarks/{{.ID}}/delete"
+										data-confirm="Delete {{.Title}}?">
+										<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+									</form>
+								</span>
+							</li>
+							{{end}}
+							<li class="edit-only add-new">
+								<details>
+									<summary aria-label="Add bookmark">+</summary>
+									<form method="post" action="/bookmarks">
+										<input type="hidden" name="group_id" value="{{.ID}}">
+										<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
+										<input name="url" placeholder="https://…" required aria-label="URL">
+										<input name="description" placeholder="description (optional)" aria-label="Description">
+										<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
+										<button type="submit">Add</button>
+									</form>
+								</details>
+							</li>
+						</ul>
+					</section>
+					{{end}}
+				</div>
+				<form class="edit-only add-group" method="post" action="/groups">
+					<input name="name" placeholder="new group name" required maxlength="100" aria-label="Group name">
+					<button type="submit">Add group</button>
+				</form>
+			</section>
+
+			{{/* Todos panel (owner request). Deliberately NOT a live
+			     /fragment section: the periodic swap would clobber
+			     in-progress edits and open popovers. */}}
+			<section class="panel todos" aria-label="Todos">
+				{{template "todos" .}}
+			</section>
+		</div>
 
 		<section class="panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
 			{{template "checks" .}}

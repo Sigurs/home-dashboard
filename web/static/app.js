@@ -95,7 +95,7 @@ for (const el of document.querySelectorAll("[data-refresh]")) {
       const res = await fetch("/fragment/" + el.dataset.fragment);
       if (res.ok) {
         el.innerHTML = await res.text();
-        syncIPSecrets(el); // the swap recreates [data-reveal-ip]; re-apply the state
+        syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
       }
     } catch { /* offline or slow: keep the old content */ }
     setTimeout(poll, Number(el.dataset.refresh) * 1000);
@@ -103,39 +103,39 @@ for (const el of document.querySelectorAll("[data-refresh]")) {
   setTimeout(poll, Number(el.dataset.refresh) * 1000);
 }
 
-// --- public IP: blurred until clicked ----------------------------------------
-// The internet fragment is swapped every 10 s, which recreates the IP
-// element and loses any toggled class — so the revealed state lives in a
-// Set keyed by the IP address and is re-applied after every swap. The IP
-// text is in the HTML either way: this is a visual hide for shared
-// screens, not a security boundary.
-const revealedIPs = new Set();
+// --- secrets (public IP, wifi MACs): blurred until clicked -------------------
+// The internet and wifi fragments are swapped periodically, which
+// recreates the secret elements and loses any toggled class — so the
+// revealed state lives in a Set keyed by the value (an IP or a MAC) and
+// is re-applied after every swap. The text is in the HTML either way:
+// this is a visual hide for shared screens, not a security boundary.
+const revealedSecrets = new Set();
 
-function syncIPSecrets(root) {
-  for (const el of (root || document).querySelectorAll("[data-reveal-ip]")) {
-    const on = revealedIPs.has(el.dataset.revealIp);
+function syncSecrets(root) {
+  for (const el of (root || document).querySelectorAll("[data-reveal]")) {
+    const on = revealedSecrets.has(el.dataset.reveal);
     el.classList.toggle("revealed", on);
     el.setAttribute("aria-pressed", String(on));
   }
 }
 
-function toggleIPSecret(el) {
-  const key = el.dataset.revealIp;
-  if (revealedIPs.has(key)) revealedIPs.delete(key);
-  else revealedIPs.add(key);
-  syncIPSecrets();
+function toggleSecret(el) {
+  const key = el.dataset.reveal;
+  if (revealedSecrets.has(key)) revealedSecrets.delete(key);
+  else revealedSecrets.add(key);
+  syncSecrets();
 }
 
 document.addEventListener("click", (ev) => {
-  const el = ev.target.closest("[data-reveal-ip]");
-  if (el) toggleIPSecret(el);
+  const el = ev.target.closest("[data-reveal]");
+  if (el) toggleSecret(el);
 });
 
 document.addEventListener("keydown", (ev) => {
-  const el = ev.target.closest("[data-reveal-ip]");
+  const el = ev.target.closest("[data-reveal]");
   if (!el || (ev.key !== "Enter" && ev.key !== " ")) return;
   ev.preventDefault();
-  toggleIPSecret(el);
+  toggleSecret(el);
 });
 
 // --- chart tooltip (owner: the usual instant hover info on the electricity
@@ -198,6 +198,15 @@ function initSortables() {
       // the bookmark now lives in, with its group id.
       onAdd: (ev) => saveBookmarks(ev.to),
       onEnd: (ev) => { if (ev.from === ev.to) saveBookmarks(ev.to); },
+    });
+  }
+  // The two todo lists reorder within themselves (owner request); no
+  // shared group — a todo changes list only via the done toggle, never
+  // by dragging.
+  for (const list of document.querySelectorAll("ul.todos-list, ul.todos-completed")) {
+    new Sortable(list, {
+      handle: ".drag-handle", animation: 150,
+      onEnd: () => postOrder("/api/todos/order", { ids: idsIn(list) }),
     });
   }
 }

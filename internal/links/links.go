@@ -21,6 +21,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
+	"github.com/sigurs/home-dashboard/internal/todos"
 	"github.com/sigurs/home-dashboard/web"
 )
 
@@ -67,6 +68,7 @@ type pageData struct {
 	Error        string
 	ShortLinks   []store.ShortLink
 	Groups       []groupData
+	Todos        todos.Panel
 	Tiles        []Tile
 	Checks       []checks.CheckGroup
 	Electricity  *electricity.Panel
@@ -205,8 +207,17 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 		}
 	}
 
+	// The todos panel degrades the same way: a failed query is logged and
+	// the panel renders its empty state, never failing the page.
+	todoPanel, err := todos.PanelData(r.Context(), s.pool)
+	if err != nil {
+		slog.Error("todos panel", "err", err)
+		todoPanel = todos.Panel{}
+	}
+
 	data = pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
 		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
+		Todos:        todoPanel,
 		Tiles:        buildTiles(checkGroups, elecPanel, mikrotikPanel),
 		WebSearchURL: s.cfg.WebSearchURL}
 	for _, g := range groups {

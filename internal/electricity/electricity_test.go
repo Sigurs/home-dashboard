@@ -396,8 +396,13 @@ func TestChartHandlesDSTDays(t *testing.T) {
 			// slot, everything inside the viewBox.
 			svg := chartSVG(prices, slots[0], midnight, midnight, slots[0].Add(6*time.Hour), cfg, loc)
 			assertWellFormedSVG(t, svg)
-			if n := strings.Count(string(svg), "<rect"); n != 2*len(slots) {
-				t.Errorf("chart has %d rects, want %d (one bar + one hover rect per slot)", n, 2*len(slots))
+			// now sits exactly on slot 24's start, so that slot also
+			// draws its highlight band: one rect more than 2 per slot.
+			if n := strings.Count(string(svg), "<rect"); n != 2*len(slots)+1 {
+				t.Errorf("chart has %d rects, want %d (one bar + one hover rect per slot, plus the now-band)", n, 2*len(slots)+1)
+			}
+			if n := strings.Count(string(svg), "now-band"); n != 1 {
+				t.Errorf("chart has %d now-bands, want exactly one", n)
 			}
 			if n := strings.Count(string(svg), "data-tip="); n != len(slots) {
 				t.Errorf("chart has %d hover tooltips, want one per slot", n)

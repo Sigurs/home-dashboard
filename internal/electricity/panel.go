@@ -183,7 +183,9 @@ const (
 
 // chartSVG builds the today+tomorrow bar chart (§6): one bar per 15-minute
 // slot coloured by its classification, a marker for now and a line at
-// midnight. Every slot also gets a transparent full-height hover rect
+// midnight, plus a highlight band over the slot containing now (owner:
+// the current time should stand out at a glance). Every slot also gets a
+// transparent full-height hover rect
 // whose data-tip attribute feeds app.js's cursor tooltip with the
 // slot's time and price (owner request); loc formats those times in
 // the display timezone.
@@ -223,6 +225,13 @@ func chartSVG(prices []store.Price, chartStart, chartEnd, midnight, now time.Tim
 	var b strings.Builder
 	for i, c := range displayed {
 		class := Classify(c, cfg.CheapBelow, cfg.ExpensiveAbove)
+		// The slot containing "now" gets a full-height highlight band
+		// behind its bar (owner: the current time should stand out);
+		// .now-band in app.css colours it.
+		if at := prices[i].StartsAt; !now.Before(at) && now.Before(at.Add(slotDuration)) {
+			fmt.Fprintf(&b, `<rect class="now-band" x="%.2f" y="0" width="%.2f" height="%d"/>`,
+				float64(i)*barW, barW, chartH)
+		}
 		// A positive bar grows up from the zero line, a negative one down.
 		yTop, h := zeroY, 0.0
 		if c >= 0 {

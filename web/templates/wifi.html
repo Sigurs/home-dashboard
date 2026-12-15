@@ -28,7 +28,11 @@
 			{{range .Mikrotik.WiFi.Clients}}
 			<tr>
 				<td>{{.Name}}</td>
-				<td class="number muted">{{.MAC}}</td>
+				{{/* Blurred until clicked (owner: privacy on a shared
+				    screen) — the same reveal mechanism as the public
+				    IP; visual hide, not a security boundary. */}}
+				<td class="number muted"><span class="secret" data-reveal="{{.MAC}}"
+					title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.MAC}}</span></td>
 				<td class="number">{{.Signal}}</td>
 				<td class="number">{{.Rate}}</td>
 				<td class="number">{{.Uptime}}</td>

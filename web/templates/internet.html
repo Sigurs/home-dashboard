@@ -12,10 +12,10 @@
 	<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
 	<span class="muted">Public IP
 		{{/* Blurred until clicked (owner: privacy on a shared screen).
-		     app.js keeps the revealed state across the 10 s fragment
-		     swap. The IP text stays in the HTML — this is a visual
-		     hide, not a security boundary. */}}
-		<span class="number ip-secret" data-reveal-ip="{{.Mikrotik.Internet.PublicIP}}"
+		     app.js keeps the revealed state across the fragment swap.
+		     The IP text stays in the HTML — this is a visual hide, not
+		     a security boundary. */}}
+		<span class="number secret" data-reveal="{{.Mikrotik.Internet.PublicIP}}"
 			title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Mikrotik.Internet.PublicIP}}</span>
 	</span>
 </p>
