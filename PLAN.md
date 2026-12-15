@@ -67,13 +67,15 @@ Out of scope for this run: login, Wake-on-LAN, notifications, per-client traffic
 
 | What | Version | Notes |
 |---|---|---|
-| Go | 1.27.x | `golang:1.27-trixie@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8`, used for the build/test container (it includes gcc, so `-race` works) |
+| Go | 1.27.x | `golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c`, used for the build/test container (it includes gcc, so `-race` works) |
 | Runtime image | `gcr.io/distroless/static-debian13:nonroot` | Pin it by digest when first pulled. Static binary built with `CGO_ENABLED=0`. Target final image size is under 30 MB |
-| Postgres | `postgres:18-alpine@sha256:21972f924ebcc8ab732377382b38f1c8e192ec060c4a6e52fe6f593ee9b52272` | |
-| Trivy | `aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c` | |
+| Postgres | `postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58` | |
+| Trivy | `aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36` | |
 | `github.com/jackc/pgx/v5` | v5.13.0 | Postgres driver and pool (`pgxpool`) |
 | `go.yaml.in/yaml/v4` | v4.0.0 | Reads `config.yaml` |
 | SortableJS | 1.15.7 | Vendored into `web/static/vendor/sortable/` with its LICENSE. Drag-and-drop with touch support |
+
+All image digests, including the distroless pin (`sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`), are multi-arch OCI index digests of the same approved versions: their `linux/amd64` entries are the amd64 manifests pinned before, and they also resolve on arm64.
 
 The standard library covers everything else:
 - `net/http` ServeMux route patterns, and `http.CrossOriginProtection` for blocking cross-site writes

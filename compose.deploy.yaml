@@ -49,7 +49,7 @@ services:
       - no-new-privileges:true
 
   db:
-    image: postgres:18-alpine@sha256:21972f924ebcc8ab732377382b38f1c8e192ec060c4a6e52fe6f593ee9b52272
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       # Dummy password, local use only (PLAN.md §0).
       POSTGRES_PASSWORD: dashboard
