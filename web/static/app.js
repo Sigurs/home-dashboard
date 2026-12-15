@@ -138,6 +138,27 @@ document.addEventListener("keydown", (ev) => {
   toggleIPSecret(el);
 });
 
+// --- chart tooltip (owner: the usual instant hover info on the electricity
+// chart) ---------------------------------------------------------------------
+// One fixed-position div in <body> — outside the 60 s fragment swap, which
+// would destroy anything rendered inside the panel — fed by a delegated
+// mousemove on [data-tip] elements. Native SVG <title> tooltips were the
+// first attempt: they appear only after ~1 s and would double up.
+const chartTip = document.createElement("div");
+chartTip.className = "chart-tip";
+chartTip.hidden = true;
+document.body.append(chartTip);
+document.addEventListener("mousemove", (ev) => {
+  const el = ev.target.closest("[data-tip]");
+  chartTip.hidden = !el;
+  if (!el) return;
+  chartTip.textContent = el.dataset.tip;
+  // Clamp to the right viewport edge; pointer-events: none keeps the tip
+  // from ever stealing the mousemove it is chasing.
+  chartTip.style.left = Math.min(ev.clientX + 12, window.innerWidth - chartTip.offsetWidth - 8) + "px";
+  chartTip.style.top = ev.clientY + 14 + "px";
+});
+
 // --- drag-and-drop reordering (SortableJS, vendored) ----------------------------
 function postOrder(url, body) {
   // Same-origin fetch: the browser adds the Origin header, which

@@ -552,6 +552,31 @@ section.panel.group {
 .bar.expensive { fill: var(--red); }
 .bar.negative { fill: var(--cyan); }
 
+/* Transparent full-height hover target per price slot; its data-tip
+   attribute feeds the floating .chart-tip tooltip (app.js).
+   pointer-events all so the unpainted rect still receives the pointer. */
+.bar-hit {
+	fill: none;
+	pointer-events: all;
+	cursor: crosshair;
+}
+
+/* The chart's hover tooltip: instant, cursor-following, themed. Lives
+   in <body> so the panel's 60 s fragment swap cannot destroy it;
+   pointer-events none so it never blocks the mousemove it follows. */
+.chart-tip {
+	position: fixed;
+	z-index: 40;
+	background: var(--bg-dark);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 0.25rem 0.5rem;
+	font-size: 0.85rem;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
 .midnight-line { stroke: var(--comment); stroke-width: 1; }
 .now-line { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 3; }
 

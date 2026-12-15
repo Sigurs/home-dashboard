@@ -1035,6 +1035,22 @@ and transparency — "Tokyo Night inspired, not strict". Changes (all in
     `overflow-x: auto` safety valve so the client table scrolls
     horizontally on narrow windows instead of bleeding into the next
     panel.
+  - **Seventh round (owner: hover the electricity chart to see the cost
+    and when — "the usual chart tooltip"):** every 15-minute slot
+    carries a transparent full-height `<rect class="bar-hit">` whose
+    `data-tip` attribute holds "00:15 · 52.345 c/kWh · normal" (three
+    decimals per §6; tomorrow's slots carry the weekday because the
+    chart spans two days). One delegated `mousemove` handler in app.js
+    floats a themed `.chart-tip` div at the cursor (instant,
+    cursor-following — the first attempt used native SVG `<title>`,
+    which the owner rejected as slow and OS-styled). The tip div lives
+    in `<body>`, outside the 60 s fragment swap, so a refresh cannot
+    destroy it mid-hover; `pointer-events: none` keeps it from
+    blocking the mousemove it follows. `.bar-hit` uses
+    `pointer-events: all` + crosshair cursor so the thin visible bars
+    get a comfortable hover target. `chartSVG` takes the display
+    location for the times. App.js grew to 208 lines; the size budget
+    went 200 → 250.
 
 ### Post-plan incident: deploy/test compose collision (and the fix)
 

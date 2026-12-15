@@ -392,12 +392,18 @@ func TestChartHandlesDSTDays(t *testing.T) {
 			midnight := slots[0].AddDate(0, 0, 1)
 
 			// The chart handles both days without panicking or
-			// mis-aligning: well-formed, one bar per slot, everything
-			// inside the viewBox.
-			svg := chartSVG(prices, slots[0], midnight, midnight, slots[0].Add(6*time.Hour), cfg)
+			// mis-aligning: well-formed, one bar + one hover rect per
+			// slot, everything inside the viewBox.
+			svg := chartSVG(prices, slots[0], midnight, midnight, slots[0].Add(6*time.Hour), cfg, loc)
 			assertWellFormedSVG(t, svg)
-			if n := strings.Count(string(svg), "<rect"); n != len(slots) {
-				t.Errorf("chart has %d bars, want %d (one per slot)", n, len(slots))
+			if n := strings.Count(string(svg), "<rect"); n != 2*len(slots) {
+				t.Errorf("chart has %d rects, want %d (one bar + one hover rect per slot)", n, 2*len(slots))
+			}
+			if n := strings.Count(string(svg), "data-tip="); n != len(slots) {
+				t.Errorf("chart has %d hover tooltips, want one per slot", n)
+			}
+			if !strings.Contains(string(svg), `data-tip="00:00 · `) {
+				t.Error("the first slot's tooltip does not start with its 00:00 time")
 			}
 			if !strings.Contains(string(svg), "now-line") || !strings.Contains(string(svg), "midnight-line") {
 				t.Error("chart is missing the now marker or the midnight line")
@@ -438,7 +444,7 @@ func TestChartEmptyAndOutsideRange(t *testing.T) {
 	next := day.AddDate(0, 0, 1)
 
 	// No slots → a well-formed, empty SVG (the no-data case).
-	empty := chartSVG(nil, day, next, next, day.Add(time.Hour), cfg)
+	empty := chartSVG(nil, day, next, next, day.Add(time.Hour), cfg, loc)
 	assertWellFormedSVG(t, empty)
 	if strings.Contains(string(empty), "<rect") {
 		t.Errorf("empty chart contains bars: %s", empty)
@@ -447,7 +453,7 @@ func TestChartEmptyAndOutsideRange(t *testing.T) {
 	// now outside the chart span → no now marker, still well-formed.
 	outside := chartSVG(
 		[]store.Price{{StartsAt: day, PriceEURMWh: 50}},
-		day, next, next, next.Add(time.Hour), cfg)
+		day, next, next, next.Add(time.Hour), cfg, loc)
 	assertWellFormedSVG(t, outside)
 	if strings.Contains(string(outside), "now-line") {
 		t.Error("chart draws a now marker outside the chart span")

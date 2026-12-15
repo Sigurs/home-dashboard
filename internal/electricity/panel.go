@@ -111,7 +111,7 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config) (*Pa
 	}
 
 	p.Windows = cheapestWindows(prices, now, cfg.Electricity, loc)
-	p.Chart = chartSVG(prices, today, chartEnd, tomorrow, now, cfg.Electricity)
+	p.Chart = chartSVG(prices, today, chartEnd, tomorrow, now, cfg.Electricity, loc)
 	return p, nil
 }
 
@@ -183,7 +183,10 @@ const (
 
 // chartSVG builds the today+tomorrow bar chart (§6): one bar per 15-minute
 // slot coloured by its classification, a marker for now and a line at
-// midnight.
+// midnight. Every slot also gets a transparent full-height hover rect
+// whose data-tip attribute feeds app.js's cursor tooltip with the
+// slot's time and price (owner request); loc formats those times in
+// the display timezone.
 //
 // Bars are laid out by slot index at equal widths. Slots are exactly 15
 // minutes apart in absolute time, so index layout and time layout agree —
@@ -194,7 +197,7 @@ const (
 //
 // Every coordinate is a formatted float — no user text ever reaches the SVG
 // — so web.SVGDoc's template.HTML result is safe.
-func chartSVG(prices []store.Price, chartStart, chartEnd, midnight, now time.Time, cfg config.Electricity) template.HTML {
+func chartSVG(prices []store.Price, chartStart, chartEnd, midnight, now time.Time, cfg config.Electricity, loc *time.Location) template.HTML {
 	if len(prices) == 0 {
 		return web.SVGDoc(chartW, chartH, "")
 	}
@@ -229,6 +232,21 @@ func chartSVG(prices []store.Price, chartStart, chartEnd, midnight, now time.Tim
 		}
 		fmt.Fprintf(&b, `<rect class="bar %s" x="%.2f" y="%.2f" width="%.2f" height="%.2f"/>`,
 			class, float64(i)*barW+barW*0.15, yTop, barW*0.7, h)
+		// Hover (owner: the usual instant cost-and-when tooltip): a
+		// transparent full-height hit rect per slot carries the text in
+		// a data-tip attribute; app.js floats one tooltip div at the
+		// cursor. Comfortable even on the thin bars. The slot time, the
+		// formatted price (three decimals, §6) and the class label are
+		// generated values, never user text, so the attribute stays safe
+		// inside SVGDoc's template.HTML. Tomorrow's slots carry the
+		// weekday: the chart spans two days.
+		at := prices[i].StartsAt.In(loc)
+		when := at.Format("15:04")
+		if !at.Before(midnight) {
+			when = at.Format("Mon 15:04")
+		}
+		fmt.Fprintf(&b, `<rect class="bar-hit" x="%.2f" y="0" width="%.2f" height="%d" data-tip="%s · %.3f c/kWh · %s"/>`,
+			float64(i)*barW, barW, chartH, when, c, class.Label())
 	}
 
 	// The midnight line and the now marker, placed by absolute time.
