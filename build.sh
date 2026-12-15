@@ -44,11 +44,13 @@ EOF
 }
 
 # gorun <ro|rw> <cmd…>: run a command in the pinned golang container with
-# the project mounted at /src. Only tidy may use rw.
+# the project mounted at /src. Only tidy may use rw. VCS stamping is off,
+# as in the compose test service: under rootful Docker (CI) the container's
+# root does not own the checkout, so git refuses it ("dubious ownership").
 gorun() {
 	local mode=$1
 	shift
-	"$CONTAINER" run --rm -v "$PWD:/src:$mode" -w /src "$GOLANG_IMAGE" "$@"
+	"$CONTAINER" run --rm -e GOFLAGS=-buildvcs=false -v "$PWD:/src:$mode" -w /src "$GOLANG_IMAGE" "$@"
 }
 
 cmd_tidy() {
