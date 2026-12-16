@@ -25,15 +25,25 @@ const (
 )
 
 // CheckStatus is one rendered row of the status panel. The display strings
-// are precomputed so the template stays dumb (html/template only).
+// are precomputed so the template stays dumb (html/template only); the
+// definition fields (type, target, …) feed the edit-mode form, whose values
+// are pre-filled from the stored row.
 type CheckStatus struct {
-	Name        string
-	Status      Status
-	LatencyText string        // "12 ms", or "—" when the check has no result yet
-	UptimeText  string        // "97.3%", or "—" without results in the last 24 h
-	Detail      string        // status or error text, shown as the dot's tooltip
-	Sparkline   template.HTML // the latency sparkline; empty without ≥2 recent results
-	Private     bool          // config private: blur the name until clicked
+	Name          string
+	Status        Status
+	LatencyText   string        // "12 ms", or "—" when the check has no result yet
+	UptimeText    string        // "97.3%", or "—" without results in the last 24 h
+	Detail        string        // status or error text, shown as the dot's tooltip
+	Sparkline     template.HTML // the latency sparkline; empty without ≥2 recent results
+	Private       bool          // check private: blur the name until clicked
+	ID            int64
+	Type          string
+	Target        string
+	Group         string
+	Interval      string
+	Timeout       string
+	ExpectStatus  int
+	TLSSkipVerify bool
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -60,12 +70,17 @@ func classify(ok bool, latency time.Duration, certExpiry *time.Time, now time.Ti
 	return StatusUp
 }
 
-// PanelData builds the status panel's data: every configured check with its
-// latest result, dot classification, 24 h uptime and recent-latency
-// sparkline, grouped by the optional group field (ungrouped checks first,
-// groups in config order). Checks without any result yet — a fresh start,
-// or a run that has not landed — render an unknown dot and no sparkline.
-func PanelData(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) ([]CheckGroup, error) {
+// PanelData builds the status panel's data: every check in the database
+// with its latest result, dot classification, 24 h uptime and
+// recent-latency sparkline, grouped by the optional group field (ungrouped
+// checks first, groups in stored order). Checks without any result yet — a
+// fresh start, or a run that has not landed — render an unknown dot and no
+// sparkline.
+func PanelData(ctx context.Context, pool *pgxpool.Pool) ([]CheckGroup, error) {
+	checks, err := store.ListChecks(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
 	latest, err := store.LatestCheckResults(ctx, pool)
 	if err != nil {
 		return nil, err
@@ -85,16 +100,25 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) (
 
 // UnknownPanel is the degradation path for PanelData: the configured checks
 // rendered with unknown dots and "—" metrics. The index uses it when the
-// panel's queries fail, so a broken database degrades the panel instead of
-// failing the page (§6).
+// panel's queries fail — the config list is the best available guess at
+// "what should be on the panel" — so a broken database degrades the panel
+// instead of failing the page (§6).
 func UnknownPanel(checks []config.Check) []CheckGroup {
-	return panelFrom(checks, nil, nil, nil)
+	stored := make([]store.Check, 0, len(checks))
+	for _, c := range checks {
+		stored = append(stored, store.Check{
+			Name: c.Name, Type: c.Type, Target: c.Target, Group: c.Group,
+			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
+			TLSSkipVerify: c.TLSSkipVerify, Private: c.Private,
+		})
+	}
+	return panelFrom(stored, nil, nil, nil)
 }
 
-// panelFrom groups the configured checks and fills in their status from the
-// latest results, 24 h uptime and recent-latency maps (all may be nil/empty
-// → unknown dots, no sparkline).
-func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptime map[string]float64, latencies map[string][]int) []CheckGroup {
+// panelFrom groups the checks and fills in their status from the latest
+// results, 24 h uptime and recent-latency maps (all may be nil/empty →
+// unknown dots, no sparkline). The checks arrive in position order.
+func panelFrom(checks []store.Check, latest map[string]store.CheckResult, uptime map[string]float64, latencies map[string][]int) []CheckGroup {
 	now := time.Now()
 
 	var ungrouped []CheckStatus
@@ -102,7 +126,12 @@ func panelFrom(checks []config.Check, latest map[string]store.CheckResult, uptim
 	byGroup := make(map[string][]CheckStatus)
 
 	for _, c := range checks {
-		st := CheckStatus{Name: c.Name, Status: StatusUnknown, LatencyText: "—", UptimeText: "—", Private: c.Private}
+		st := CheckStatus{
+			Name: c.Name, Status: StatusUnknown, LatencyText: "—", UptimeText: "—", Private: c.Private,
+			ID: c.ID, Type: c.Type, Target: c.Target, Group: c.Group,
+			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
+			TLSSkipVerify: c.TLSSkipVerify,
+		}
 		if r, ok := latest[c.Name]; ok {
 			st.Status = classify(r.OK,
 				time.Duration(r.LatencyMS)*time.Millisecond, r.CertExpiresAt, now, SlowThreshold)

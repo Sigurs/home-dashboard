@@ -2,3 +2,4 @@
 !.env.example
 internal/about/licenses.json
 *.key
+.config/

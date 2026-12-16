@@ -142,6 +142,29 @@ change and commits. This file records decisions, deviations, proposals and block
   Owner click-through pending. Still open: status checks editable in the
   web UI (checks are config-file-driven; needs a DB-backed design —
   awaiting the owner's decision on the approach).
+- 2026-12-16: OpenSpec change `db-backed-checks` applied: checks moved
+  from config into the DB (migration `004_checks.sql`, column `grp`),
+  YAML seeds insert-only by name at startup, the scheduler is now a
+  reconciler (reload channel + 60 s safety ticker), the panel reads the
+  DB with a config fallback, and the checks panel gained edit-mode CRUD
+  (add form, ✎ popover, 🗑, drag-reorder via `/api/checks/order`,
+  fragment swap paused in edit mode; app.js 236/250). `./build.sh test`
+  (-race) and `lint` green; redeployed against the owner's live DB.
+  Live verification: migration 004 applied; "Dashboard" seeded with its
+  pre-existing history (99.9% uptime); cross-origin POST → 403; a
+  probe check added → reconciler ran it immediately → deleted, all
+  without a restart. Incident + recovery: the probe delete first hit
+  Dashboard (ungrouped checks render above grouped ones, so the id
+  lookup grabbed the wrong row); Dashboard was recreated from
+  `config.deploy.yaml` and its history reattached — a live proof of the
+  name-keyed result design. Browser-side confirmation (drag persisting
+  after reload, ✎ popover surviving the 30 s fragment cycle) is the
+  owner's click-through; tasks 5.2's manual half stays open for that.
+- 2026-12-16: Git state note: the checkout is on `ci/publish-arm64`
+  (parallel session's CI work + the UI-fix commit `f4e51b6`);
+  `add-todos` was already archived on branch `chore/archive-add-todos`
+  by the parallel session, so it was not re-archived here. PR slicing
+  is the owner's call — nothing was pushed.
 
 ## Decisions
 

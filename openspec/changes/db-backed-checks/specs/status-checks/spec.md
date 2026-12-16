@@ -1,0 +1,210 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Check scheduling
+
+Every check in the database SHALL run in its own goroutine. The interval and
+timeout come from the check's stored row, defaulting to 30 s and 5 s; each
+run SHALL be bounded by the check's timeout. The scheduler SHALL keep the
+running set in sync with the stored check list: a check present in the
+database but not running SHALL be started, and a check removed from the
+database or whose definition changed SHALL have its goroutine stopped
+(context cancellation) — the running set is reconciled when the server
+starts and whenever a change is made through the check management routes.
+All goroutines SHALL stop when the server's shared context is cancelled.
+Each run SHALL insert exactly one row into `check_results` (`check_name`,
+`checked_at`, `ok`, `latency_ms`, `detail`, `cert_expires_at`) and SHALL log
+one line carrying the check name, ok, latency and error.
+
+#### Scenario: checks run repeatedly and stop on cancel
+
+- **WHEN** the scheduler runs with a short interval and the context is
+  cancelled
+- **THEN** results are written while it runs and no new result appears
+  after cancellation
+
+#### Scenario: a hung target times out
+
+- **WHEN** a check's target does not answer within the check's timeout
+- **THEN** the run ends as down at the timeout
+
+#### Scenario: a check added through the UI starts running
+
+- **WHEN** a check is created through the check management routes while the
+  scheduler runs
+- **THEN** the new check's goroutine starts and writes result rows without
+  a server restart
+
+#### Scenario: a deleted check stops running
+
+- **WHEN** a check is deleted through the check management routes while the
+  scheduler runs
+- **THEN** its goroutine stops and no new result rows appear under its name
+
+#### Scenario: an edited check restarts with its new definition
+
+- **WHEN** a stored check's target or interval is changed
+- **THEN** the running goroutine is replaced by one using the new values,
+  and results are recorded under the same check name
+
+### Requirement: Status checks panel
+
+The index page SHALL render a server-side status checks section: for every
+check in the database, the dot, the name, the last latency, the uptime
+percentage over the last 24 h computed from `check_results`, and a latency
+sparkline — a small SVG polyline of the check's most recent results (the
+recorded window: the last 24 results within 24 h, oldest first). Checks with
+a `group` SHALL be rendered under that group; ungrouped checks SHALL be
+rendered without a group heading. Checks are listed in their stored
+`position` order. A check with no results in the window renders "—" metrics
+and no sparkline. When the check-list read fails, the section SHALL degrade
+to unknown dots and "—" metrics instead of failing the page. The sparkline
+geometry is numbers-only (the `web.SVGDoc` contract).
+
+#### Scenario: uptime percentage
+
+- **WHEN** `check_results` holds 3 ok and 1 down result for a check within
+  the last 24 h
+- **THEN** the panel shows 75.0% uptime for that check
+
+#### Scenario: grouped checks
+
+- **WHEN** checks carry `group` values
+- **THEN** the panel renders one heading per group with its checks, and a
+  heading-less group for the ungrouped checks
+
+#### Scenario: sparkline renders with results
+
+- **WHEN** a check has at least two result rows within the sparkline window
+- **THEN** its row contains an SVG sparkline of those latencies
+
+#### Scenario: sparkline without enough results
+
+- **WHEN** a check has fewer than two result rows in the sparkline window
+- **THEN** its row renders "—" metrics (when it has no result at all) and no
+  sparkline element
+
+#### Scenario: history survives across the migration
+
+- **WHEN** a check seeded from the config file has result rows from before
+  the `checks` table existed
+- **THEN** the panel shows its history, uptime and sparkline unchanged,
+  because results are keyed by check name
+
+## ADDED Requirements
+
+### Requirement: Config seeding of checks
+
+At startup the server SHALL import the `checks` list from the config file
+into the `checks` table, inserting only the entries whose name is not yet
+stored; stored entries are never overwritten. The database is the source of
+truth afterwards: a check removed from the config file stays in the database
+and keeps running until deleted through the UI. A config file without a
+`checks` list is valid and seeds nothing.
+
+#### Scenario: first startup seeds the config checks
+
+- **WHEN** the server starts with an empty `checks` table and a config file
+  listing checks
+- **THEN** every configured check is stored with its configured values, and
+  the scheduler runs them
+
+#### Scenario: existing checks are not overwritten
+
+- **WHEN** the server starts and the `checks` table already holds a check
+  with the same name as one in the config file
+- **THEN** the stored row keeps its values and no duplicate is inserted
+
+#### Scenario: a config check removed after seeding keeps running
+
+- **WHEN** a check seeded from the config file is deleted from the config
+  file and the server restarts
+- **THEN** the check is still stored and still runs, because the database is
+  authoritative
+
+### Requirement: Check management UI
+
+The status checks section SHALL offer check management controls in edit
+mode, following the shortlinks patterns: an add form, a per-check edit
+popover (name, type, target, group, interval, timeout, expect status, TLS
+skip verify, private), a delete control with a confirmation prompt, and a
+drag handle for reordering.
+
+#### Scenario: add a check from the UI
+
+- **WHEN** the owner submits the add form with a valid name, type and target
+- **THEN** the check is stored, the page redirects back, and the check
+  appears in the status checks section and starts running
+
+#### Scenario: edit a check from the UI
+
+- **WHEN** the owner edits a check's target through its edit popover and
+  saves
+- **THEN** the stored check is updated and the running scheduler uses the
+  new target
+
+#### Scenario: delete a check from the UI
+
+- **WHEN** the owner confirms the delete prompt for a check
+- **THEN** the check is removed from the `checks` table, stops running, and
+  its existing `check_results` rows remain until the retention job removes
+  them
+
+#### Scenario: reorder checks by dragging
+
+- **WHEN** the owner drags a check to a new position in edit mode
+- **THEN** the new order is stored and the panel lists the checks in that
+  order
+
+### Requirement: Check management forms work without JavaScript
+
+Add, edit and delete SHALL be plain HTML form POSTs wrapped in cross-origin
+protection and answered with a redirect so a refresh never re-submits;
+validation failures SHALL redirect back with an error message shown on the
+page. Reordering requires JavaScript, like the other lists. While edit mode
+is on, the live fragment refresh of the checks section SHALL be paused so an
+in-progress edit is not replaced.
+
+#### Scenario: duplicate name is rejected
+
+- **WHEN** the owner submits a check whose name already exists
+- **THEN** nothing is stored and the page shows a validation error naming
+  the duplicate
+
+#### Scenario: cross-origin POST is refused
+
+- **WHEN** a check management POST arrives with a cross-origin Origin header
+- **THEN** the server answers 403 and nothing changes
+
+#### Scenario: an open edit survives the fragment refresh
+
+- **WHEN** the owner has a check's edit popover open in edit mode and a
+  fragment-refresh cycle elapses
+- **THEN** the popover and its input are not replaced
+
+### Requirement: Check definition validation
+
+Stored checks SHALL be validated on create and update: the name is required,
+1–100 characters and unique; the type SHALL be one of http, tcp or ssh; an
+http target SHALL be an http or https URL (any other scheme, including
+script-style URLs, is rejected); tcp and ssh targets SHALL be
+`host:port`; interval and timeout SHALL parse as durations; and the expect
+status SHALL be 0 (unset) or between 100 and 599. Validation failures SHALL
+be reported as client errors without storing anything.
+
+#### Scenario: script URL is rejected
+
+- **WHEN** an http check is saved with a `javascript:` target
+- **THEN** the save is rejected with a validation error and nothing is
+  stored
+
+#### Scenario: bad duration is rejected
+
+- **WHEN** a check is saved with an interval that is not a duration
+- **THEN** the save is rejected with a validation error
+
+#### Scenario: defaults applied
+
+- **WHEN** a check is created without interval or timeout
+- **THEN** it is stored with the 30 s and 5 s defaults

@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/store"
 )
 
 // Unit tests run without a database; the tests that need one (uptime,
 // scheduler) skip unless DATABASE_URL is set, i.e. when run via
 // ./build.sh test.
 
-func check(name, typ, target string) config.Check {
-	return config.Check{Name: name, Type: typ, Target: target, Interval: "30s", Timeout: "5s"}
+func check(name, typ, target string) store.Check {
+	return store.Check{Name: name, Type: typ, Target: target, Interval: "30s", Timeout: "5s"}
 }
 
 func TestCheckHTTP(t *testing.T) {

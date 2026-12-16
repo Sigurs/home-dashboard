@@ -643,6 +643,24 @@ body:has(#show-completed:checked) .todos-completed {
 	font-size: 0.85rem;
 }
 
+/* Edit-mode controls in the check rows (db-backed-checks): the actions
+   sit right-aligned like the bookmark ones; the two booleans are compact
+   inline labels inside the edit popover. */
+.check-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin-left: auto;
+}
+
+.check-flag {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	color: var(--fg-dim);
+	font-size: 0.85rem;
+}
+
 /* Status dots (§6): green up, red down, yellow warn, grey unknown. */
 .dot {
 	width: 0.7rem;

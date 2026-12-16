@@ -91,13 +91,18 @@ document.addEventListener("keydown", (ev) => {
 // fetch keeps the old content until the next cycle.
 for (const el of document.querySelectorAll("[data-refresh]")) {
   const poll = async () => {
-    try {
-      const res = await fetch("/fragment/" + el.dataset.fragment);
-      if (res.ok) {
-        el.innerHTML = await res.text();
-        syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
-      }
-    } catch { /* offline or slow: keep the old content */ }
+    // Edit mode pauses the swap: a periodic refresh would clobber open
+    // edit forms and popovers (the checks panel is editable in place).
+    if (!document.body.classList.contains("editing")) {
+      try {
+        const res = await fetch("/fragment/" + el.dataset.fragment);
+        if (res.ok) {
+          el.innerHTML = await res.text();
+          syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
+          initCheckSortables(el); // the swap recreates ul.check-list; re-arm drag
+        }
+      } catch { /* offline or slow: keep the old content */ }
+    }
     setTimeout(poll, Number(el.dataset.refresh) * 1000);
   };
   setTimeout(poll, Number(el.dataset.refresh) * 1000);
@@ -174,6 +179,19 @@ function idsIn(list) {
   return [...list.querySelectorAll("[data-id]")].map((el) => Number(el.dataset.id));
 }
 
+function initCheckSortables(root) {
+  // The checks fragment swap recreates ul.check-list, so this runs after
+  // every swap too; the data-sortable flag keeps each list from getting a
+  // second Sortable instance.
+  for (const list of (root || document).querySelectorAll("ul.check-list:not([data-sortable])")) {
+    list.dataset.sortable = "1";
+    new Sortable(list, {
+      handle: ".drag-handle", animation: 150,
+      onEnd: () => postOrder("/api/checks/order", { ids: idsIn(list) }),
+    });
+  }
+}
+
 function initSortables() {
   const shortlinks = document.getElementById("shortlinks-list");
   const groupsGrid = document.getElementById("groups-grid");
@@ -216,3 +234,4 @@ function saveBookmarks(list) {
 }
 
 initSortables();
+initCheckSortables();
