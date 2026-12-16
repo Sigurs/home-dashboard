@@ -160,6 +160,10 @@ change and commits. This file records decisions, deviations, proposals and block
   name-keyed result design. Browser-side confirmation (drag persisting
   after reload, ✎ popover surviving the 30 s fragment cycle) is the
   owner's click-through; tasks 5.2's manual half stays open for that.
+- 2026-12-16: Owner UI tweak: link underlining removed entirely (the
+  hover/focus underline went too — cyan colour change plus the browser's
+  default focus outline remain as the affordances). Deployed and synced
+  to the PR branch.
 - 2026-12-16: Git state note: the checkout is on `ci/publish-arm64`
   (parallel session's CI work + the UI-fix commit `f4e51b6`);
   `add-todos` was already archived on branch `chore/archive-add-todos`
