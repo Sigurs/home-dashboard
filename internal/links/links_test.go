@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/mikrotik/fixtures"
@@ -74,9 +75,12 @@ func TestMain(m *testing.M) {
 	testPoller = mikrotik.NewPoller(testPool, mikrotikCfg)
 	testPoller.PollOnce(context.Background())
 	Register(testMux, testPool, &config.Config{}, testPoller)
-	// Wire the todos routes too, the way cmd/dashboard/main.go does, so
-	// the index tests and the cross-origin path list see the full mux.
+	// Wire the todos and checks routes too, the way cmd/dashboard/main.go
+	// does, so the index tests and the cross-origin path list see the full
+	// mux. The checks reload channel goes nowhere: no reconciler runs in
+	// the handler tests, and the buffered send simply fills once.
 	todos.Register(testMux, testPool)
+	checks.Register(testMux, testPool, make(chan struct{}, 1))
 	code := m.Run()
 	testPool.Close()
 	fixtureSrv.Close()
@@ -122,11 +126,12 @@ func throwawayDatabase(ctx context.Context, dbURL string) (string, func(), error
 	return testURL.String(), cleanup, nil
 }
 
-// resetTables empties the link, todo and router tables between tests so they
-// stay independent.
+// resetTables empties the link, todo, check and router tables between tests
+// so they stay independent.
 func resetTables(t *testing.T) {
 	t.Helper()
-	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "todos", "devices", "wan_samples"} {
+	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "todos",
+		"checks", "check_results", "devices", "wan_samples"} {
 		if _, err := testPool.Exec(context.Background(),
 			"TRUNCATE "+table+" RESTART IDENTITY CASCADE"); err != nil {
 			t.Fatalf("truncate %s: %v", table, err)
@@ -958,23 +963,23 @@ func TestIndexTodosEmptyState(t *testing.T) {
 
 	// A failing todos query degrades the panel to its empty state and
 	// never fails the page (same contract as the other panels). Break it
-	// by dropping the table, then re-apply migration 003 for the tests
-	// that follow.
-	if _, err := testPool.Exec(ctx, `DROP TABLE todos`); err != nil {
+	// by renaming the table away and renaming it back: no migration
+	// bookkeeping to unwind (a DROP would make Migrate re-run later
+	// versions too, once their version rows are forgotten).
+	if _, err := testPool.Exec(ctx, `ALTER TABLE todos RENAME TO todos_bak`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testPool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 3`); err != nil {
-		t.Fatal(err)
-	}
+	defer func() {
+		if _, err := testPool.Exec(ctx, `ALTER TABLE todos_bak RENAME TO todos`); err != nil {
+			t.Errorf("restore todos: %v", err)
+		}
+	}()
 	rec := get(t, "/")
 	if rec.Code != http.StatusOK {
 		t.Errorf("GET / with a broken todos table = %d, want 200", rec.Code)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "No todos yet.") {
 		t.Error("degraded todos panel does not render the empty state")
-	}
-	if err := store.Migrate(ctx, testPool); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -1052,13 +1057,23 @@ func TestIndexRendersWebSearchURL(t *testing.T) {
 
 func TestIndexRendersChecksPanel(t *testing.T) {
 	// §7/§6: the status checks panel is server-rendered on the index page
-	// from the configured checks; a check without results yet shows an
-	// unknown dot.
+	// from the checks table; a check without results yet shows an unknown
+	// dot. (The definitions are database-backed now — the config only
+	// seeds them at startup.)
+	resetTables(t)
+	ctx := context.Background()
+	if _, err := store.CreateCheck(ctx, testPool, store.Check{
+		Name: "Database", Type: "tcp", Target: "db:5432", Group: "local",
+		Interval: "30s", Timeout: "5s"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateCheck(ctx, testPool, store.Check{
+		Name: "Secret box", Type: "tcp", Target: "10.0.0.1:22", Private: true,
+		Interval: "30s", Timeout: "5s"}); err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{Checks: []config.Check{
-		{Name: "Database", Type: "tcp", Target: "db:5432", Group: "local", Interval: "30s", Timeout: "5s"},
-		{Name: "Secret box", Type: "tcp", Target: "10.0.0.1:22", Private: true, Interval: "30s", Timeout: "5s"},
-	}}, nil) // no poller: the router panels render the no-data state
+	Register(mux, testPool, &config.Config{}, nil) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
@@ -1082,5 +1097,26 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	}
 	if !strings.Contains(body, `<span class="check-name">Database</span>`) {
 		t.Error("non-private check should render a plain check-name span")
+	}
+	// The edit-mode controls (db-backed-checks): a drag handle, an edit
+	// popover posting to /checks/{id} with the stored values pre-filled, a
+	// delete form with its confirm, and the add form posting to /checks.
+	if !strings.Contains(body, `class="drag-handle edit-only"`) {
+		t.Error("check row is missing the edit-only drag handle")
+	}
+	if !strings.Contains(body, `action="/checks"`) {
+		t.Error("index page is missing the add-check form")
+	}
+	if !strings.Contains(body, `name="target" value="db:5432"`) {
+		t.Error("edit form is not pre-filled from the stored check")
+	}
+	if !strings.Contains(body, `data-confirm="Delete Database?"`) {
+		t.Error("check delete form is missing its confirm")
+	}
+	for _, want := range []string{`name="tls_skip_verify"`, `name="private"`,
+		`name="expect_status"`, `name="interval"`, `name="timeout"`, `name="group"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("check edit form is missing the %s field", want)
+		}
 	}
 }

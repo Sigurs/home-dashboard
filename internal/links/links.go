@@ -180,7 +180,7 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 	// The checks panel degrades instead of failing the page: a broken query
 	// is logged and the panel renders the configured checks as unknown
 	// dots, while the rest of the page keeps working (§6).
-	checkGroups, err := checks.PanelData(r.Context(), s.pool, s.cfg.Checks)
+	checkGroups, err := checks.PanelData(r.Context(), s.pool)
 	if err != nil {
 		slog.Error("checks panel", "err", err)
 		checkGroups = checks.UnknownPanel(s.cfg.Checks)

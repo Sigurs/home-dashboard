@@ -1,4 +1,8 @@
-{{/* Status checks (PLAN.md §6): rendered inline AND at /fragment/checks. */}}
+{{/* Status checks (PLAN.md §6): rendered inline AND at /fragment/checks.
+     The definitions come from the checks table; the edit-mode controls
+     (drag handle, ✎ popover, 🗑 delete, add form) follow the shortlinks
+     markup in index.html. The fragment refresh is paused while edit mode
+     is on (app.js), so a swap cannot clobber an open form. */}}
 {{define "checks"}}
 <h2>Status checks</h2>
 {{range .Checks}}
@@ -6,13 +10,14 @@
 	{{if .Name}}<h3>{{.Name}}</h3>{{end}}
 	<ul class="check-list">
 		{{range .Checks}}
-		<li class="check">
+		<li class="check" data-id="{{.ID}}">
+			<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
 			{{/* The dot's title shows the error on hover (§6). The
 			     sparkline shows the last sparkPoints results; a check
 			     without ≥2 recent results renders none. */}}
 			<span class="dot {{.Status}}" title="{{.Detail}}"
 				aria-label="{{.Name}}: {{.Status}}"></span>
-			{{/* Private checks (config private: true) blur the name
+			{{/* Private checks (private flag) blur the name
 			     until clicked — the same reveal mechanism as the public
 			     IP and MACs; app.js keeps the revealed state across
 			     the fragment swap. The name stays in the HTML: a
@@ -27,6 +32,39 @@
 			<span class="check-metric number">{{.LatencyText}}</span>
 			<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
 			{{.Sparkline}}
+			<span class="edit-only check-actions">
+				<details class="item-edit">
+					<summary aria-label="Edit {{.Name}}">✎</summary>
+					{{/* The form fields post "on"/absent for the
+					     checkboxes — no JavaScript needed; interval and
+					     timeout are pre-filled from the stored row, so
+					     only the add form can leave them empty (the
+					     store applies the 30 s / 5 s defaults). */}}
+					<form method="post" action="/checks/{{.ID}}">
+						<input name="name" value="{{.Name}}" required maxlength="100" aria-label="Name">
+						<select name="type" aria-label="Type">
+							<option value="http"{{if eq .Type "http"}} selected{{end}}>http</option>
+							<option value="tcp"{{if eq .Type "tcp"}} selected{{end}}>tcp</option>
+							<option value="ssh"{{if eq .Type "ssh"}} selected{{end}}>ssh</option>
+						</select>
+						<input name="target" value="{{.Target}}" required
+							placeholder="http(s) URL or host:port" aria-label="Target">
+						<input name="group" value="{{.Group}}" placeholder="group (optional)" aria-label="Group">
+						<input name="interval" value="{{.Interval}}" placeholder="interval (e.g. 30s)" aria-label="Interval">
+						<input name="timeout" value="{{.Timeout}}" placeholder="timeout (e.g. 5s)" aria-label="Timeout">
+						<input name="expect_status" type="number" min="0" max="599"
+							value="{{if .ExpectStatus}}{{.ExpectStatus}}{{end}}"
+							placeholder="expect status (optional)" aria-label="Expect status">
+						<label class="check-flag"><input type="checkbox" name="tls_skip_verify"{{if .TLSSkipVerify}} checked{{end}}> skip TLS verify</label>
+						<label class="check-flag"><input type="checkbox" name="private"{{if .Private}} checked{{end}}> private</label>
+						<button type="submit">Save</button>
+					</form>
+				</details>
+				<form method="post" action="/checks/{{.ID}}/delete"
+					data-confirm="Delete {{.Name}}?">
+					<button type="submit" aria-label="Delete {{.Name}}">🗑</button>
+				</form>
+			</span>
 		</li>
 		{{end}}
 	</ul>
@@ -34,4 +72,29 @@
 {{else}}
 <p class="muted">No checks configured.</p>
 {{end}}
+{{/* The add form lives after the groups (implementer's choice from the
+     design's open question): one form, rendered even when no check exists
+     yet. */}}
+<div class="edit-only add-new">
+	<details>
+		<summary aria-label="Add check">+</summary>
+		<form method="post" action="/checks">
+			<input name="name" placeholder="name" required maxlength="100" aria-label="Name">
+			<select name="type" aria-label="Type">
+				<option value="http">http</option>
+				<option value="tcp">tcp</option>
+				<option value="ssh">ssh</option>
+			</select>
+			<input name="target" placeholder="http(s) URL or host:port" required aria-label="Target">
+			<input name="group" placeholder="group (optional)" aria-label="Group">
+			<input name="interval" placeholder="interval (e.g. 30s)" aria-label="Interval">
+			<input name="timeout" placeholder="timeout (e.g. 5s)" aria-label="Timeout">
+			<input name="expect_status" type="number" min="0" max="599"
+				placeholder="expect status (optional)" aria-label="Expect status">
+			<label class="check-flag"><input type="checkbox" name="tls_skip_verify"> skip TLS verify</label>
+			<label class="check-flag"><input type="checkbox" name="private"> private</label>
+			<button type="submit">Add</button>
+		</form>
+	</details>
+</div>
 {{end}}

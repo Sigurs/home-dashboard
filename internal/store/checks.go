@@ -1,14 +1,24 @@
-// Check-result queries (PLAN.md §6 status checks): one row per check run,
-// the latest result per check and the 24 h uptime percentage. Same pattern
-// as the rest of this package: plain functions over a *pgxpool.Pool.
+// Check-result queries and check definitions (PLAN.md §6 status checks):
+// one row per check run, the latest result per check and the 24 h uptime
+// percentage — plus the checks table CRUD, reorder and config seeding that
+// make the definitions database-backed (openspec change db-backed-checks).
+// Same pattern as the rest of this package: plain functions over a
+// *pgxpool.Pool.
 package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/sigurs/home-dashboard/internal/config"
 )
 
 // CheckResult is one row of check_results. CertExpiresAt is nil for
@@ -97,6 +107,200 @@ func RecentCheckLatencies(ctx context.Context, pool *pgxpool.Pool, since time.Ti
 		}
 	}
 	return out, nil
+}
+
+// Check is one status-check definition (the checks table). Group maps to
+// the grp column ("group" is a reserved-ish word in SQL contexts).
+type Check struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	Target        string `json:"target"`
+	Group         string `json:"group"`
+	Interval      string `json:"interval"`
+	Timeout       string `json:"timeout"`
+	ExpectStatus  int    `json:"expect_status"`
+	TLSSkipVerify bool   `json:"tls_skip_verify"`
+	Private       bool   `json:"private"`
+	Position      int    `json:"position"`
+}
+
+// checkTypes are the only accepted check types (also CHECK'd in the
+// database — belt and braces, the same arrangement as todo priorities).
+var checkTypes = map[string]bool{"http": true, "tcp": true, "ssh": true}
+
+// validateCheck enforces the check-definition rules: the name is 1–100
+// runes (counted after trimming, the ValidateEntry rule; uniqueness is
+// enforced by the database constraint and mapped in createCheck/updateCheck),
+// the type is http/tcp/ssh, an http target is an http/https URL (the links
+// rule — it rejects javascript: and friends), a tcp/ssh target is an
+// explicit host:port, interval/timeout parse as durations, and the expect
+// status is 0 (unset) or 100–599. Failures wrap ErrInvalidEntry so handlers
+// answer 4xx. Validation lives here so every write path is covered.
+func validateCheck(c Check) error {
+	if n := len([]rune(strings.TrimSpace(c.Name))); n < 1 || n > 100 {
+		return fmt.Errorf("%w: name must be 1-100 characters, got %d", ErrInvalidEntry, n)
+	}
+	if !checkTypes[c.Type] {
+		return fmt.Errorf("%w: type must be http, tcp or ssh, got %q", ErrInvalidEntry, c.Type)
+	}
+	target := strings.TrimSpace(c.Target)
+	if c.Type == "http" {
+		u, err := url.Parse(target)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("%w: http target %q: must be an http or https URL", ErrInvalidEntry, target)
+		}
+	} else {
+		// tcp/ssh need an explicit host:port — a bare host is ambiguous
+		// for tcp and meaningless for ssh.
+		host, port, err := net.SplitHostPort(target)
+		if err != nil || host == "" || port == "" {
+			return fmt.Errorf("%w: %s target %q: must be host:port", ErrInvalidEntry, c.Type, target)
+		}
+	}
+	for _, d := range []struct{ field, value string }{
+		{"interval", c.Interval},
+		{"timeout", c.Timeout},
+	} {
+		if _, err := time.ParseDuration(d.value); err != nil {
+			return fmt.Errorf("%w: %s %q: must be a duration", ErrInvalidEntry, d.field, d.value)
+		}
+	}
+	if c.ExpectStatus != 0 && (c.ExpectStatus < 100 || c.ExpectStatus > 599) {
+		return fmt.Errorf("%w: expect_status must be 0 or 100-599, got %d", ErrInvalidEntry, c.ExpectStatus)
+	}
+	return nil
+}
+
+// withCheckDefaults trims the text fields and applies the 30 s / 5 s
+// scheduling defaults (the same defaults config.Load applies to the YAML).
+func withCheckDefaults(c Check) Check {
+	c.Name = strings.TrimSpace(c.Name)
+	c.Type = strings.TrimSpace(c.Type)
+	c.Target = strings.TrimSpace(c.Target)
+	c.Group = strings.TrimSpace(c.Group)
+	if c.Interval == "" {
+		c.Interval = "30s"
+	}
+	if c.Timeout == "" {
+		c.Timeout = "5s"
+	}
+	return c
+}
+
+// mapCheckWriteError turns the database's unique-name violation into a
+// friendly validation error; anything else passes through unchanged.
+func mapCheckWriteError(err error, name string) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return fmt.Errorf("%w: check name %q already exists", ErrInvalidEntry, name)
+	}
+	return err
+}
+
+// ListChecks returns all check definitions in manual order (position, then
+// id) — the panel and the scheduler's reconciler read through it.
+func ListChecks(ctx context.Context, pool *pgxpool.Pool) ([]Check, error) {
+	rows, err := pool.Query(ctx,
+		`SELECT id, name, type, target, grp, interval, timeout, expect_status,
+		        tls_skip_verify, private, position
+		 FROM checks ORDER BY position, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Check
+	for rows.Next() {
+		var c Check
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Target, &c.Group, &c.Interval,
+			&c.Timeout, &c.ExpectStatus, &c.TLSSkipVerify, &c.Private, &c.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// CreateCheck inserts a check at the end of the list and returns its new
+// row. An empty interval/timeout gets the 30 s / 5 s defaults.
+func CreateCheck(ctx context.Context, pool *pgxpool.Pool, c Check) (Check, error) {
+	c = withCheckDefaults(c)
+	if err := validateCheck(c); err != nil {
+		return Check{}, err
+	}
+	var out Check
+	err := pool.QueryRow(ctx, `
+		INSERT INTO checks (name, type, target, grp, interval, timeout,
+		                      expect_status, tls_skip_verify, private, position)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+			(SELECT COALESCE(MAX(position), -1) + 1 FROM checks))
+		RETURNING id, name, type, target, grp, interval, timeout, expect_status,
+			tls_skip_verify, private, position`,
+		c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
+		c.ExpectStatus, c.TLSSkipVerify, c.Private,
+	).Scan(&out.ID, &out.Name, &out.Type, &out.Target, &out.Group, &out.Interval,
+		&out.Timeout, &out.ExpectStatus, &out.TLSSkipVerify, &out.Private, &out.Position)
+	if err != nil {
+		return Check{}, mapCheckWriteError(err, c.Name)
+	}
+	return out, nil
+}
+
+// UpdateCheck changes one definition (name, type, target, group, interval,
+// timeout, expect status and the two flags). Position is not touched here —
+// reordering has its own route.
+func UpdateCheck(ctx context.Context, pool *pgxpool.Pool, id int64, c Check) error {
+	c = withCheckDefaults(c)
+	if err := validateCheck(c); err != nil {
+		return err
+	}
+	_, err := pool.Exec(ctx, `
+		UPDATE checks SET name = $1, type = $2, target = $3, grp = $4,
+		                  interval = $5, timeout = $6, expect_status = $7,
+		                  tls_skip_verify = $8, private = $9
+		WHERE id = $10`,
+		c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
+		c.ExpectStatus, c.TLSSkipVerify, c.Private, id)
+	if err != nil {
+		return mapCheckWriteError(err, c.Name)
+	}
+	return nil
+}
+
+// DeleteCheck removes one check definition. Its check_results rows are
+// deliberately left alone — the 7-day retention job ages them out.
+func DeleteCheck(ctx context.Context, pool *pgxpool.Pool, id int64) error {
+	_, err := pool.Exec(ctx, `DELETE FROM checks WHERE id = $1`, id)
+	return err
+}
+
+// ReorderChecks rewrites position from the given id order, in one
+// transaction: either the whole order lands or nothing changes (the shared
+// reorder machinery from the links/todos tables).
+func ReorderChecks(ctx context.Context, pool *pgxpool.Pool, ids []int64) error {
+	return reorder(ctx, pool, "checks", ids, 0)
+}
+
+// SeedChecks imports the config file's checks into the checks table at
+// startup: insert-only, keyed on name (ON CONFLICT DO NOTHING), each new
+// row appended after the existing ones in config order. Stored rows are
+// never overwritten — the database is the source of truth after the first
+// seed, and restarts are idempotent. A check removed from the config file
+// stays in the table (deleting it is done in the UI).
+func SeedChecks(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) error {
+	for _, c := range checks {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO checks (name, type, target, grp, interval, timeout,
+				expect_status, tls_skip_verify, private, position)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+				(SELECT COALESCE(MAX(position), -1) + 1 FROM checks))
+			ON CONFLICT (name) DO NOTHING`,
+			c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
+			c.ExpectStatus, c.TLSSkipVerify, c.Private); err != nil {
+			return fmt.Errorf("seed check %q: %w", c.Name, err)
+		}
+	}
+	return nil
 }
 
 // Uptime24h returns, per check, the percentage of ok results among the rows

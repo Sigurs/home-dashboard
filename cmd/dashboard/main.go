@@ -96,9 +96,22 @@ func run(configPath string) {
 	// SIGTERM stops it (PLAN.md §5).
 	store.StartRetention(ctx, pool)
 
-	// The status-check scheduler shares the same context: cancelling ctx
-	// on SIGTERM stops every check goroutine (§6).
-	checks.Start(ctx, pool, cfg.Checks)
+	// The config file's checks seed the checks table once (insert-only, by
+	// name); the database is the source of truth afterwards, so restarts
+	// never undo UI edits and a check removed from the config stays stored.
+	if err := store.SeedChecks(ctx, pool, cfg.Checks); err != nil {
+		slog.Error("seeding checks", "err", err)
+		os.Exit(1)
+	}
+
+	// The reload channel carries the CRUD handlers' "checks changed" signal
+	// to the scheduler's reconciler (buffered, capacity 1: bursts coalesce,
+	// and the reconciler's safety ticker converges even a lost signal).
+	reload := make(chan struct{}, 1)
+
+	// The check reconciler shares the same context: cancelling ctx on
+	// SIGTERM stops it and every check goroutine (§6).
+	checks.Start(ctx, pool, reload)
 
 	// The price fetcher shares the same context: cancelling ctx on SIGTERM
 	// stops it between fetch cycles (§6).
@@ -111,6 +124,7 @@ func run(configPath string) {
 	mux := web.NewMux(pool)
 	links.Register(mux, pool, cfg, poller)
 	todos.Register(mux, pool)
+	checks.Register(mux, pool, reload)
 	// The about page needs neither the database nor the config (§9).
 	about.Register(mux)
 

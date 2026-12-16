@@ -84,7 +84,7 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	tables := []string{"shortlinks", "bookmark_groups", "bookmarks", "check_results",
-		"wan_samples", "electricity_prices", "devices", "todos", "schema_migrations"}
+		"wan_samples", "electricity_prices", "devices", "todos", "checks", "schema_migrations"}
 	for _, table := range tables {
 		var n int
 		err := pool.QueryRow(ctx,
@@ -94,7 +94,7 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 		}
 	}
 	// Migration 002 added devices.address for the new-devices panel;
-	// 003 added the todos table.
+	// 003 added the todos table; 004 added the checks table.
 	var n int
 	if err := pool.QueryRow(ctx,
 		`SELECT count(*) FROM information_schema.columns WHERE table_name = 'devices' AND column_name = 'address'`).Scan(&n); err != nil {
@@ -103,16 +103,55 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 	if n != 1 {
 		t.Error("devices.address column missing after Migrate")
 	}
-	if v := migrationVersion(t, ctx, pool); v != 3 {
-		t.Errorf("version after first Migrate = %d, want 3", v)
+	if v := migrationVersion(t, ctx, pool); v != 4 {
+		t.Errorf("version after first Migrate = %d, want 4", v)
 	}
 
 	// Second run: nothing changes.
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if v := migrationVersion(t, ctx, pool); v != 3 {
-		t.Errorf("version after second Migrate = %d, want 3 (idempotent)", v)
+	if v := migrationVersion(t, ctx, pool); v != 4 {
+		t.Errorf("version after second Migrate = %d, want 4 (idempotent)", v)
+	}
+}
+
+// TestMigrateChecksOnExistingDatabase: a database migrated by pre-checks
+// code (everything up to 003, no checks table) gains the table on the next
+// Migrate — the owner's upgrade path.
+func TestMigrateChecksOnExistingDatabase(t *testing.T) {
+	ctx := context.Background()
+	dbURL := newDatabase(t, ctx, testDatabaseURL(t))
+
+	pool, err := Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer pool.Close()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	// Rewind to the pre-004 state: drop the table and forget its version.
+	if _, err := pool.Exec(ctx, `DROP TABLE checks`); err != nil {
+		t.Fatalf("drop checks: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 4`); err != nil {
+		t.Fatalf("forget version 4: %v", err)
+	}
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("Migrate on the existing database: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM information_schema.tables WHERE table_name = 'checks'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Error("checks table missing after Migrate on an existing database")
+	}
+	if v := migrationVersion(t, ctx, pool); v != 4 {
+		t.Errorf("version after Migrate = %d, want 4", v)
 	}
 }
 

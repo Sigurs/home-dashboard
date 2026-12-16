@@ -1,7 +1,9 @@
-// Package checks runs the configured status checks (HTTP, TCP, SSH), stores
-// every result in check_results and classifies them for the status panel
-// (PLAN.md §6). Checks come from config.yaml only: an unauthenticated LAN
-// app must not let anyone aim requests at arbitrary hosts (§6).
+// Package checks runs the status checks (HTTP, TCP, SSH), stores every
+// result in check_results and classifies them for the status panel (PLAN.md
+// §6). The check definitions live in the database (openspec change
+// db-backed-checks): the YAML config only seeds them at startup, and a
+// reconciler keeps the running set in sync with the stored list — checks are
+// added, edited and deleted through the web UI without a restart.
 package checks
 
 import (
@@ -16,7 +18,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
 
@@ -37,8 +38,8 @@ type result struct {
 	certExpiry *time.Time
 }
 
-// run performs one check of the configured type, bounded by timeout.
-func run(ctx context.Context, c config.Check, timeout time.Duration) result {
+// run performs one check of the stored type, bounded by timeout.
+func run(ctx context.Context, c store.Check, timeout time.Duration) result {
 	switch c.Type {
 	case "http":
 		return checkHTTP(ctx, c, timeout)
@@ -47,8 +48,9 @@ func run(ctx context.Context, c config.Check, timeout time.Duration) result {
 	case "ssh":
 		return checkSSH(ctx, c, timeout)
 	default:
-		// Config validation rejects unknown types, so this cannot happen
-		// with a loaded config; it keeps `run` total.
+		// The store's validation and the table's CHECK constraint reject
+		// unknown types, so this cannot happen with a stored row; it keeps
+		// `run` total.
 		return result{detail: "unknown check type " + c.Type}
 	}
 }
@@ -58,7 +60,7 @@ func run(ctx context.Context, c config.Check, timeout time.Duration) result {
 // HTTPS the server certificate's expiry comes from resp.TLS, the TLS
 // connection state the client already did the handshake for — no second
 // connection needed.
-func checkHTTP(ctx context.Context, c config.Check, timeout time.Duration) result {
+func checkHTTP(ctx context.Context, c store.Check, timeout time.Duration) result {
 	// context.WithTimeout cancels the request after the check's timeout;
 	// the request context is what net/http observes, so no extra deadline
 	// plumbing is needed here (unlike the raw net.Conn checkers below).
@@ -109,7 +111,7 @@ func checkHTTP(ctx context.Context, c config.Check, timeout time.Duration) resul
 // checkTCP opens a TCP connection and closes it (§6). The dialer's Timeout
 // bounds the connection attempt; DialContext also stops when ctx is
 // cancelled.
-func checkTCP(ctx context.Context, c config.Check, timeout time.Duration) result {
+func checkTCP(ctx context.Context, c store.Check, timeout time.Duration) result {
 	dialer := &net.Dialer{Timeout: timeout}
 	start := time.Now()
 	conn, err := dialer.DialContext(ctx, "tcp", c.Target)
@@ -123,7 +125,7 @@ func checkTCP(ctx context.Context, c config.Check, timeout time.Duration) result
 
 // checkSSH dials TCP and reads one line (§6): healthy means the line starts
 // with "SSH-". It never authenticates and never reads further.
-func checkSSH(ctx context.Context, c config.Check, timeout time.Duration) result {
+func checkSSH(ctx context.Context, c store.Check, timeout time.Duration) result {
 	dialer := &net.Dialer{Timeout: timeout}
 	start := time.Now()
 	conn, err := dialer.DialContext(ctx, "tcp", c.Target)
@@ -147,43 +149,124 @@ func checkSSH(ctx context.Context, c config.Check, timeout time.Duration) result
 	return result{ok: true, latency: latency, detail: "ok"}
 }
 
-// Start runs every configured check in its own goroutine until ctx — the
-// server's shared shutdown context — is cancelled, the same pattern as the
-// retention job (PLAN.md §5/§6). Each check fires immediately, then once
-// per its interval; goroutines are Go's lightweight threads (Python would
-// use asyncio tasks), and ctx is how the outside world tells them to stop.
-func Start(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) {
-	for _, c := range checks {
-		// The loop variable is copied into the goroutine's parameter so
-		// every goroutine sees its own check.
-		go func(c config.Check) {
-			interval, err := time.ParseDuration(c.Interval)
-			if err != nil {
-				slog.Error("check", "name", c.Name, "err", err)
-				return
-			}
-			timeout, err := time.ParseDuration(c.Timeout)
-			if err != nil {
-				slog.Error("check", "name", c.Name, "err", err)
-				return
-			}
-			ticker := time.NewTicker(interval)
-			defer ticker.Stop()
-			for {
-				runAndStore(ctx, pool, c, timeout)
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-				}
-			}
-		}(c)
+// safetyReconcileInterval is the slow safety ticker of the reconciler
+// (design Decision 3): even if a reload signal is lost (channel full,
+// handler crash between write and signal), an external database edit
+// converges within one tick. A variable so tests can shorten it.
+var safetyReconcileInterval = 60 * time.Second
+
+// checkRun is one running check: its cancellable child context plus the
+// definition snapshot used to detect edits (only the fields the goroutine
+// uses — group and private are panel-only and never force a restart).
+type checkRun struct {
+	cancel context.CancelFunc
+	check  store.Check
+}
+
+// sameDef reports whether a stored change affects the running goroutine.
+func sameDef(a, b store.Check) bool {
+	return a.Target == b.Target && a.Type == b.Type &&
+		a.Interval == b.Interval && a.Timeout == b.Timeout &&
+		a.ExpectStatus == b.ExpectStatus && a.TLSSkipVerify == b.TLSSkipVerify
+}
+
+// Start runs the check reconciler until ctx — the server's shared shutdown
+// context — is cancelled. A single long-lived goroutine keeps the running
+// set (map keyed by check name) in sync with the stored check list: it
+// starts checks that appeared, cancels checks that were removed or edited
+// (the edit restarts the goroutine with the new definition) and leaves the
+// rest running. Reconcile happens at startup, on every non-blocking send
+// on reload (the CRUD handlers signal after a successful write) and on the
+// slow safety ticker; the channel coalesces bursts, and reconcile is cheap
+// (one SELECT plus a map diff). Each check fires immediately, then once per
+// its interval — the same run/store/log behavior as before, now per check
+// with its own child context so a removed or edited check's in-flight run
+// stops at its next context observation.
+func Start(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}) {
+	go reconcileLoop(ctx, pool, reload)
+}
+
+func reconcileLoop(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}) {
+	running := map[string]*checkRun{}
+	safety := time.NewTicker(safetyReconcileInterval)
+	defer safety.Stop()
+	reconcile(ctx, pool, running)
+	for {
+		select {
+		case <-ctx.Done():
+			// The child contexts derive from ctx, so cancelling the
+			// parent stops every check goroutine; nothing to clean up.
+			return
+		case <-reload:
+			reconcile(ctx, pool, running)
+		case <-safety.C:
+			reconcile(ctx, pool, running)
+		}
+	}
+}
+
+// reconcile syncs the running map against the stored check list: start
+// missing names, cancel removed or edited ones, restart the edited ones.
+func reconcile(ctx context.Context, pool *pgxpool.Pool, running map[string]*checkRun) {
+	stored, err := store.ListChecks(ctx, pool)
+	if err != nil {
+		// A cancelled context is the expected failure (shutdown); anything
+		// else is logged and retried on the next trigger — the safety
+		// ticker guarantees convergence.
+		if ctx.Err() == nil {
+			slog.Error("check reconcile", "err", err)
+		}
+		return
+	}
+	byName := make(map[string]store.Check, len(stored))
+	for _, c := range stored {
+		byName[c.Name] = c
+	}
+	for name, cr := range running {
+		c, ok := byName[name]
+		if !ok || !sameDef(cr.check, c) {
+			cr.cancel()
+			delete(running, name)
+		}
+	}
+	for _, c := range stored {
+		if _, ok := running[c.Name]; ok {
+			continue
+		}
+		child, cancel := context.WithCancel(ctx)
+		running[c.Name] = &checkRun{cancel: cancel, check: c}
+		go runLoop(child, pool, c)
+	}
+}
+
+// runLoop is one check's goroutine: fire immediately, then once per the
+// check's interval, until its child context is cancelled.
+func runLoop(ctx context.Context, pool *pgxpool.Pool, c store.Check) {
+	interval, err := time.ParseDuration(c.Interval)
+	if err != nil {
+		slog.Error("check", "name", c.Name, "err", err)
+		return
+	}
+	timeout, err := time.ParseDuration(c.Timeout)
+	if err != nil {
+		slog.Error("check", "name", c.Name, "err", err)
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		runAndStore(ctx, pool, c, timeout)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }
 
 // runAndStore performs one check, inserts its result row and logs one line
 // (PLAN.md §6 cross-cutting: name, ok, latency, error).
-func runAndStore(ctx context.Context, pool *pgxpool.Pool, c config.Check, timeout time.Duration) {
+func runAndStore(ctx context.Context, pool *pgxpool.Pool, c store.Check, timeout time.Duration) {
 	r := run(ctx, c, timeout)
 	latencyMS := int(r.latency.Milliseconds())
 
