@@ -395,15 +395,22 @@ func TestSchedulerAddEditDelete(t *testing.T) {
 	signal()
 	waitFor(t, func() bool { return countResults(t, "gone") > 0 }, "second check to start")
 
-	goneBefore := settled(t, "gone")
 	if err := store.DeleteCheck(ctx, testPool, removed.ID); err != nil {
 		t.Fatal(err)
 	}
 	signal()
-	settled(t, "gone")
+	// The reconciler cancels the check's goroutine asynchronously, and a
+	// run already in flight when the delete landed may still commit its
+	// row — the same in-flight tolerance the cancel test above documents.
+	// Give the reconciler a moment and settle first; the baseline is the
+	// settled count, not the pre-delete one. A check that never stopped
+	// would add ~6 rows on its 50 ms interval during the window below, so
+	// the assertion still catches it.
+	time.Sleep(250 * time.Millisecond)
+	stopped := settled(t, "gone")
 	time.Sleep(300 * time.Millisecond)
-	if n := countResults(t, "gone"); n != goneBefore {
-		t.Errorf("deleted check grew %d→%d results, want it stopped", goneBefore, n)
+	if n := countResults(t, "gone"); n != stopped {
+		t.Errorf("deleted check grew %d→%d results after settling, want it stopped", stopped, n)
 	}
 }
 
