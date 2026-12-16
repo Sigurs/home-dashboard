@@ -22,7 +22,15 @@
 			    and the wifi client list. */}}
 			<span class="number muted secret" data-reveal="{{.MAC}}"
 				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.MAC}}</span>
+			{{/* The IP is blurred like the MAC (owner: privacy on a
+			    shared screen); the "—" placeholder has nothing to hide
+			    and stays visible. */}}
+			{{if ne .Address "—"}}
+			<span class="number muted secret" data-reveal="{{.Address}}"
+				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Address}}</span>
+			{{else}}
 			<span class="number">{{.Address}}</span>
+			{{end}}
 			<span class="muted">{{.FirstSeenText}}</span>
 			{{/* Plain form POST, no JS (§6); CrossOriginProtection
 			     wraps the route. */}}
