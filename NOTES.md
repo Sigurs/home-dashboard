@@ -131,6 +131,17 @@ change and commits. This file records decisions, deviations, proposals and block
   new commands. NOTES.md finalized (Status/Decisions/Blocked/Proposed +
   "Owner must check by hand"). OpenSpec change `phase-09-hardening`
   ready for review and archive.
+- 2026-12-16: Owner UI round — new-devices IPs blurred by default (same
+  `data-reveal` mechanism as the MACs; the "—" placeholder stays visible
+  since there is nothing to hide) and the top-bar short-link pills are
+  clickable on their whole area via a stretched-link `::after` overlay
+  (pure CSS; the overlay becomes click-through in edit mode so the drag
+  handle, ✎ and 🗑 keep working). `./build.sh test` + `lint` green,
+  redeployed; served bytes confirmed (`/fragment/devices` carries
+  `data-reveal` on both MAC and IP, app.css carries the overlay rules).
+  Owner click-through pending. Still open: status checks editable in the
+  web UI (checks are config-file-driven; needs a DB-backed design —
+  awaiting the owner's decision on the approach).
 
 ## Decisions
 
