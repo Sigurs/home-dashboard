@@ -47,8 +47,8 @@ body {
 	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
-/* Links: quiet by default (owner does not like the underlined blue),
-   cyan on hover and keyboard focus. */
+/* Links: quiet by default (owner does not like the underlined blue, and
+   no underline on hover either), cyan on hover and keyboard focus. */
 a {
 	color: var(--fg-dim);
 	text-decoration: none;
@@ -57,7 +57,6 @@ a {
 a:hover,
 a:focus-visible {
 	color: var(--cyan);
-	text-decoration: underline;
 }
 
 /* Buttons: the app had no button styling, so every <button> rendered as
