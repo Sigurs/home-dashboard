@@ -48,6 +48,23 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # A real SNMP agent for the host metrics (openspec change
+  # snmp-host-metrics), with dummy credentials. No published port; the
+  # dashboard and the tests reach it as snmpd:1161.
+  snmpd:
+    build:
+      context: .
+      target: snmpd
+    image: home-dashboard-snmpd:local
+    read_only: true
+    user: "65532"
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   db:
     image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
@@ -81,9 +98,12 @@ services:
       GOMODCACHE: /gomod
       GOFLAGS: -buildvcs=false
       DATABASE_URL: postgres://postgres:dashboard@db:5432/postgres?sslmode=disable
+      SNMP_TEST_HOST: snmpd:1161
     depends_on:
       db:
         condition: service_healthy
+      snmpd:
+        condition: service_started
     # go generate writes the gitignored internal/about/licenses.json the
     # about package embeds (PLAN.md §9/§10); /src is read-only, so the
     # copy is generated and tested in a writable /tmp/src.

@@ -1072,6 +1072,16 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 		Interval: "30s", Timeout: "5s"}); err != nil {
 		t.Fatal(err)
 	}
+	// A check with SNMP on and metrics from a host that sends markup.
+	if _, err := store.CreateCheck(ctx, testPool, store.Check{
+		Name: "NAS", Type: "tcp", Target: "nas.lan:22", SNMPEnabled: true, SNMPHost: "nas.lan:1161"}); err != nil {
+		t.Fatal(err)
+	}
+	pct := 81
+	if err := store.InsertCheckResult(ctx, testPool, store.CheckResult{Name: "NAS", CheckedAt: time.Now(), OK: true,
+		DiskPct: &pct, DiskName: "/<b>x", DiskDetail: "/<b>x 81%"}); err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	Register(mux, testPool, &config.Config{}, nil) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
@@ -1080,6 +1090,20 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 		t.Fatalf("GET / = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
+	// One metrics line (only NAS has SNMP on), escaped, and the edit form
+	// pre-filled with the switch and host.
+	if n := strings.Count(body, "check-host-metrics"); n != 1 {
+		t.Errorf("%d metrics lines, want 1", n)
+	}
+	for _, want := range []string{"CPU — · RAM — · Disk 81% /&lt;b&gt;x", `name="snmp_enabled" checked`,
+		`name="snmp_host" value="nas.lan:1161"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page is missing %q", want)
+		}
+	}
+	if strings.Contains(body, "/<b>x") {
+		t.Error("disk name rendered as markup")
+	}
 	for _, want := range []string{"Status checks", "Database", "dot unknown", ">local<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index page is missing %q", want)

@@ -13,8 +13,9 @@ other dependency is ever installed on the host.
 ./build.sh up
 ```
 
-builds and starts the compose stack: the dashboard, Postgres 18, and
-`mockapi` — a test double for the MikroTik REST API and the spot-price API —
+builds and starts the compose stack: the dashboard, Postgres 18, `mockapi` —
+a test double for the MikroTik REST API and the spot-price API — and `snmpd`,
+an SNMP agent with dummy credentials,
 so the page shows live data without a router or an API key. The dashboard
 mounts `config.compose.yaml` (dummy credentials, mockapi endpoints). Open
 <http://localhost:8080>; stop with `./build.sh down`.
@@ -39,6 +40,11 @@ no third-party requests).
    ```
    set -a; . ./.env.local; set +a
    ```
+
+   For [host metrics](#host-metrics-over-snmp), also set `SNMP_USERNAME`,
+   `SNMP_AUTH_PASSPHRASE` and `SNMP_PRIV_PASSPHRASE`, and add
+   `-e SNMP_USERNAME -e SNMP_AUTH_PASSPHRASE -e SNMP_PRIV_PASSPHRASE` to the
+   command in step 4.
 
 3. Build the image: `./build.sh image` (tags it
    `home-dashboard:$(cat VERSION)`).
@@ -69,7 +75,8 @@ can never touch its containers), its own data volume and image tag — and it
 binds the same host port 8080, so run one stack at a time.
 
 Secrets live in the gitignored `.env.local` (`MIKROTIK_URL`,
-`MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL`);
+`MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL` and the
+three `SNMP_*` variables);
 source it yourself, then:
 
 ```
@@ -113,6 +120,10 @@ is absent. `${VAR}` references are expanded from the environment at startup
 | `electricity.cheap_below` | `5.0` | Displayed price at or below this (c/kWh) is "cheap". Must be below `expensive_above`. |
 | `electricity.expensive_above` | `15.0` | Displayed price at or above this (c/kWh) is "expensive". |
 | `electricity.windows` | `["1h", "3h"]` | Durations of the cheapest-windows table. |
+| `snmp.username` | empty (SNMP not configured) | SNMPv3 user, the same on every host, e.g. `"${SNMP_USERNAME}"`. See [host metrics](#host-metrics-over-snmp). |
+| `snmp.auth_protocol` | `sha256` | `sha256` or `sha`; every host must use the same one. |
+| `snmp.auth_passphrase` | empty | e.g. `"${SNMP_AUTH_PASSPHRASE}"`, at least 8 characters. |
+| `snmp.priv_passphrase` | empty | e.g. `"${SNMP_PRIV_PASSPHRASE}"`, at least 8 characters. |
 | `checks` | — | Status-check targets (list, see below). |
 
 Each `checks` entry:
@@ -128,6 +139,8 @@ Each `checks` entry:
 | `expect_status` | `0` | http only: an extra status counted healthy on top of the 200–399 range. |
 | `tls_skip_verify` | `false` | http only: skip certificate verification. |
 | `private` | `false` | Blur the check's name until clicked (same reveal as the public IP and MACs) — for names that are sensitive on a shared screen. Status, latency and uptime stay visible. |
+| `snmp_enabled` | `false` | Show the host's CPU, RAM and disk utilization. Needs `snmp_host`. |
+| `snmp_host` | empty | Host or `host:port` (default port 161) the metrics are read from. |
 
 ## build.sh
 
@@ -136,7 +149,7 @@ Each `checks` entry:
 | `tidy` | `go mod tidy` — the only command that writes to the project. |
 | `lint` | `gofmt -l` and `go vet` in the pinned golang container. |
 | `test` | `go test -race -count=1 ./...` via the compose test profile (starts the `db` service; the integration tests need it, everything else runs without a database). |
-| `image` | builds the `dashboard` and `mockapi` images; fails if either is 30 MB or larger. |
+| `image` | builds the `dashboard`, `mockapi` and `snmpd` (test agent) images; fails if one of the first two is 30 MB or larger. |
 | `scan` | Trivy (pinned by digest, container only): `trivy fs` on the project with a read-only mount and the database cache in a named volume, then `podman save` + `trivy image --input` for each built image — no container socket. Exits 1 on any CRITICAL/HIGH finding. |
 | `up` | `compose up -d --build` (the local test stack). |
 | `down` | `compose down`. |
@@ -189,6 +202,110 @@ it cannot change anything on the router. Put the user and password in
 `config.yaml` under `mikrotik:` (see `config.example.yaml`); with HTTPS and
 a self-signed certificate, set `insecure_skip_verify: true` or point
 `ca_file` at the router's certificate.
+
+## Host metrics over SNMP
+
+A status check can also show its host's utilization, for example
+`CPU 12% · RAM 43% · Disk 81% /data`. The disk is the fullest one; hover to see
+all of them. The metrics never change the check's status.
+
+SNMP is **off for every check** until you switch it on: in edit mode (✎), open
+the check, tick **SNMP metrics**, fill in the SNMP host and save. Unticking it
+stops the polling and keeps the host. Setting the credentials polls nothing.
+
+The dashboard only uses SNMPv3 with authentication and encryption. Create the
+same user on every host you want metrics from:
+
+- Choose two different long random passphrases of letters and digits, used for
+  nothing else. The page has no login, so anyone on your network can point a
+  check at their own machine and try to guess them offline.
+- Use SHA-256 and AES (128 bit) everywhere. If a host offers no SHA-256, set
+  `snmp.auth_protocol: "sha"` and use SHA (SHA-1) on **every** host.
+- Allow UDP port 161 only from the machine that runs the dashboard.
+
+Replace `AUTH-PASSPHRASE` and `PRIV-PASSPHRASE` below.
+
+### Raspberry Pi OS, Debian, Ubuntu and Arch
+
+1. Install the agent and stop it: `sudo apt install snmpd` or
+   `sudo pacman -S net-snmp`, then `sudo systemctl stop snmpd`.
+2. Add this line to `/var/lib/snmp/snmpd.conf` (Arch:
+   `/var/net-snmp/snmpd.conf`; create it if it is missing). The agent replaces
+   it with derived keys at the next start, which is why it must be stopped now:
+
+   ```
+   createUser dashboard SHA-256 "AUTH-PASSPHRASE" AES "PRIV-PASSPHRASE"
+   ```
+
+3. Replace `/etc/snmp/snmpd.conf` with the following. The Debian and Ubuntu
+   default listens on localhost only and hides these values:
+
+   ```
+   agentaddress udp:161
+   view dashboard included .1.3.6.1.2.1.25.2
+   view dashboard included .1.3.6.1.2.1.25.3.3
+   view dashboard included .1.3.6.1.4.1.2021.4
+   rouser dashboard authpriv -V dashboard
+   ```
+
+4. Start it: `sudo systemctl enable --now snmpd`.
+
+### Unraid
+
+> Based on the plugin's source code; not tested on an Unraid server.
+
+1. Install the community **SNMP** plugin (Unraid 7 or newer).
+2. In Settings → User Utilities → SNMP, change the line `rocommunity public` to
+   the first line below and add the others. Keep that first line: the plugin
+   tests itself with it at every boot, and it only answers the server itself.
+
+   ```
+   rocommunity public 127.0.0.1
+   createUser dashboard SHA-256 "AUTH-PASSPHRASE" AES "PRIV-PASSPHRASE"
+   view dashboard included .1.3.6.1.2.1.25.2
+   view dashboard included .1.3.6.1.2.1.25.3.3
+   view dashboard included .1.3.6.1.4.1.2021.4
+   rouser dashboard authpriv -V dashboard
+   ```
+
+The plugin saves this text to the flash drive and restores it at boot, so the
+passphrases are readable there and on the settings page. The array disks, pools
+and `/boot` are listed separately; `/mnt/user` is not available. An array disk
+that Unraid fills on purpose is therefore the one shown. `ignoreMount /mnt/disk1`
+in the same text leaves a disk out.
+
+### MikroTik
+
+> From the RouterOS 7.26 manual; not tested on a router.
+
+RouterOS calls the user a community. Replace the address with the dashboard's:
+
+```
+/snmp/community/add name=dashboard security=private addresses=192.168.88.10/32 \
+  authentication-protocol=SHA256 authentication-password=AUTH-PASSPHRASE \
+  encryption-protocol=AES encryption-password=PRIV-PASSPHRASE
+/snmp/community/set [find name=public] read-access=no
+/snmp/set enabled=yes
+```
+
+Older versions may offer only MD5 and SHA1; see the note on SHA above.
+
+### When the line says "Metrics unavailable"
+
+Hover over it for the reason. "Not authentic" means a wrong user name,
+authentication passphrase or protocol. "Request timeout" or "deadline exceeded"
+can mean:
+
+- the agent is not running, or listens on localhost only
+- a firewall drops UDP 161, or (MikroTik) `addresses` does not include the
+  dashboard
+- the encryption passphrase differs, which agents answer with silence
+
+A "—" instead of CPU shortly after the agent starts is normal: it needs about a
+minute of history. Leave net-snmp's `realStorageUnits` option off, because it
+gives wrong sizes for large disks. The percentages count space reserved for
+root as free, so they can be a little lower than `df` shows.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE). Redistributions and

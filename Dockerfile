@@ -38,3 +38,15 @@ COPY --from=build /out/mockapi /mockapi
 USER 65532
 EXPOSE 8081
 ENTRYPOINT ["/mockapi"]
+
+# The SNMP test agent (openspec change snmp-host-metrics): a real snmpd with
+# dummy credentials, used by the tests and the local stack only. Its state
+# directory must be writable, so run it with a tmpfs on /tmp.
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS snmpd
+# The upgrade picks up security fixes newer than the pinned base.
+RUN apk upgrade --no-cache && apk add --no-cache net-snmp
+COPY internal/checks/testdata/snmpd.conf /etc/snmpd-test.conf
+ENV SNMP_PERSISTENT_DIR=/tmp/snmp
+USER 65532
+EXPOSE 1161/udp
+ENTRYPOINT ["snmpd", "-f", "-Lo", "-C", "-c", "/etc/snmpd-test.conf"]

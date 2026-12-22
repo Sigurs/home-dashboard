@@ -44,6 +44,10 @@ type CheckStatus struct {
 	Timeout       string
 	ExpectStatus  int
 	TLSSkipVerify bool
+	SNMPEnabled   bool
+	SNMPHost      string
+	MetricsText   string // the second line; empty when SNMP is off or not read yet
+	MetricsDetail string // its tooltip: every disk, or why the read failed
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -110,9 +114,36 @@ func UnknownPanel(checks []config.Check) []CheckGroup {
 			Name: c.Name, Type: c.Type, Target: c.Target, Group: c.Group,
 			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
 			TLSSkipVerify: c.TLSSkipVerify, Private: c.Private,
+			SNMPEnabled: c.SNMPEnabled, SNMPHost: c.SNMPHost,
 		})
 	}
 	return panelFrom(stored, nil, nil, nil)
+}
+
+// metricsLine is the text and tooltip of a check's metrics line. Both are
+// empty when the result holds no SNMP read at all (SNMP was switched on
+// after that run).
+func metricsLine(r store.CheckResult) (text, detail string) {
+	switch {
+	case r.MetricsError == errNoCredentials:
+		// A setup mistake rather than a host problem: say it openly.
+		return "Metrics unavailable: " + r.MetricsError, r.MetricsError
+	case r.MetricsError != "":
+		return "Metrics unavailable", r.MetricsError
+	case r.CPUPct == nil && r.MemPct == nil && r.DiskPct == nil:
+		return "", ""
+	}
+	pct := func(v *int) string {
+		if v == nil {
+			return "—"
+		}
+		return fmt.Sprintf("%d%%", *v)
+	}
+	text = fmt.Sprintf("CPU %s · RAM %s · Disk %s", pct(r.CPUPct), pct(r.MemPct), pct(r.DiskPct))
+	if r.DiskName != "" {
+		text += " " + r.DiskName
+	}
+	return text, r.DiskDetail
 }
 
 // panelFrom groups the checks and fills in their status from the latest
@@ -131,12 +162,16 @@ func panelFrom(checks []store.Check, latest map[string]store.CheckResult, uptime
 			ID: c.ID, Type: c.Type, Target: c.Target, Group: c.Group,
 			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
 			TLSSkipVerify: c.TLSSkipVerify,
+			SNMPEnabled:   c.SNMPEnabled, SNMPHost: c.SNMPHost,
 		}
 		if r, ok := latest[c.Name]; ok {
 			st.Status = classify(r.OK,
 				time.Duration(r.LatencyMS)*time.Millisecond, r.CertExpiresAt, now, SlowThreshold)
 			st.LatencyText = fmt.Sprintf("%d ms", r.LatencyMS)
 			st.Detail = r.Detail
+			if c.SNMPEnabled {
+				st.MetricsText, st.MetricsDetail = metricsLine(r)
+			}
 		}
 		if pct, ok := uptime[c.Name]; ok {
 			st.UptimeText = fmt.Sprintf("%.1f%%", pct)

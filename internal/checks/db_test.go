@@ -141,7 +141,7 @@ func startReconciler(t *testing.T) context.CancelFunc {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	Start(ctx, testPool, reload)
+	Start(ctx, testPool, reload, config.SNMP{})
 	return cancel
 }
 
@@ -280,17 +280,12 @@ func TestPanelDegradesOnBrokenChecksTable(t *testing.T) {
 	resetChecks(t)
 	ctx := context.Background()
 
-	if _, err := testPool.Exec(ctx, `DROP TABLE checks`); err != nil {
-		t.Fatalf("drop checks: %v", err)
+	if _, err := testPool.Exec(ctx, `ALTER TABLE checks RENAME TO checks_gone`); err != nil {
+		t.Fatalf("hide checks: %v", err)
 	}
 	defer func() {
-		// Migrate only applies versions above the stored maximum, so the
-		// version row must go too or the table never comes back.
-		if _, err := testPool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 4`); err != nil {
-			t.Errorf("forget version 4: %v", err)
-		}
-		if err := store.Migrate(ctx, testPool); err != nil {
-			t.Errorf("re-migrate: %v", err)
+		if _, err := testPool.Exec(ctx, `ALTER TABLE checks_gone RENAME TO checks`); err != nil {
+			t.Errorf("restore checks: %v", err)
 		}
 	}()
 

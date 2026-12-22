@@ -107,6 +107,8 @@ func checkFromForm(r *http.Request) (store.Check, error) {
 		Timeout:       r.FormValue("timeout"),
 		TLSSkipVerify: r.FormValue("tls_skip_verify") == "on",
 		Private:       r.FormValue("private") == "on",
+		SNMPEnabled:   r.FormValue("snmp_enabled") == "on",
+		SNMPHost:      r.FormValue("snmp_host"),
 	}
 	if v := strings.TrimSpace(r.FormValue("expect_status")); v != "" {
 		n, err := strconv.Atoi(v)

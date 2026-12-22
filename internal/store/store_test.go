@@ -103,16 +103,16 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 	if n != 1 {
 		t.Error("devices.address column missing after Migrate")
 	}
-	if v := migrationVersion(t, ctx, pool); v != 4 {
-		t.Errorf("version after first Migrate = %d, want 4", v)
+	if v := migrationVersion(t, ctx, pool); v != 5 {
+		t.Errorf("version after first Migrate = %d, want 5", v)
 	}
 
 	// Second run: nothing changes.
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if v := migrationVersion(t, ctx, pool); v != 4 {
-		t.Errorf("version after second Migrate = %d, want 4 (idempotent)", v)
+	if v := migrationVersion(t, ctx, pool); v != 5 {
+		t.Errorf("version after second Migrate = %d, want 5 (idempotent)", v)
 	}
 }
 
@@ -131,11 +131,16 @@ func TestMigrateChecksOnExistingDatabase(t *testing.T) {
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	// Rewind to the pre-004 state: drop the table and forget its version.
+	// Rewind to the pre-004 state: drop the table and 005's result columns,
+	// and forget both versions.
 	if _, err := pool.Exec(ctx, `DROP TABLE checks`); err != nil {
 		t.Fatalf("drop checks: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 4`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE check_results DROP COLUMN cpu_pct, DROP COLUMN mem_pct,
+		DROP COLUMN disk_pct, DROP COLUMN disk_name, DROP COLUMN disk_detail, DROP COLUMN metrics_error`); err != nil {
+		t.Fatalf("drop metric columns: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version >= 4`); err != nil {
 		t.Fatalf("forget version 4: %v", err)
 	}
 
@@ -150,8 +155,8 @@ func TestMigrateChecksOnExistingDatabase(t *testing.T) {
 	if n != 1 {
 		t.Error("checks table missing after Migrate on an existing database")
 	}
-	if v := migrationVersion(t, ctx, pool); v != 4 {
-		t.Errorf("version after Migrate = %d, want 4", v)
+	if v := migrationVersion(t, ctx, pool); v != 5 {
+		t.Errorf("version after Migrate = %d, want 5", v)
 	}
 }
 

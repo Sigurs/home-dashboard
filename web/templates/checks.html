@@ -10,7 +10,7 @@
 	{{if .Name}}<h3>{{.Name}}</h3>{{end}}
 	<ul class="check-list">
 		{{range .Checks}}
-		<li class="check" data-id="{{.ID}}">
+		<li class="check{{if .MetricsText}} has-metrics{{end}}" data-id="{{.ID}}">
 			<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
 			{{/* The dot's title shows the error on hover (§6). The
 			     sparkline shows the last sparkPoints results; a check
@@ -57,6 +57,8 @@
 							placeholder="expect status (optional)" aria-label="Expect status">
 						<label class="check-flag"><input type="checkbox" name="tls_skip_verify"{{if .TLSSkipVerify}} checked{{end}}> skip TLS verify</label>
 						<label class="check-flag"><input type="checkbox" name="private"{{if .Private}} checked{{end}}> private</label>
+						<label class="check-flag"><input type="checkbox" name="snmp_enabled"{{if .SNMPEnabled}} checked{{end}}> SNMP metrics</label>
+						<input name="snmp_host" value="{{.SNMPHost}}" placeholder="SNMP host or host:port" aria-label="SNMP host">
 						<button type="submit">Save</button>
 					</form>
 				</details>
@@ -65,6 +67,11 @@
 					<button type="submit" aria-label="Delete {{.Name}}">🗑</button>
 				</form>
 			</span>
+			{{/* The SNMP line (CPU, RAM, fullest disk) wraps below the
+			     row; its title lists every disk or the failure. */}}
+			{{if .MetricsText}}
+			<span class="check-host-metrics number" title="{{.MetricsDetail}}">{{.MetricsText}}</span>
+			{{end}}
 		</li>
 		{{end}}
 	</ul>
@@ -93,6 +100,8 @@
 				placeholder="expect status (optional)" aria-label="Expect status">
 			<label class="check-flag"><input type="checkbox" name="tls_skip_verify"> skip TLS verify</label>
 			<label class="check-flag"><input type="checkbox" name="private"> private</label>
+			<label class="check-flag"><input type="checkbox" name="snmp_enabled"> SNMP metrics</label>
+			<input name="snmp_host" placeholder="SNMP host or host:port" aria-label="SNMP host">
 			<button type="submit">Add</button>
 		</form>
 	</details>

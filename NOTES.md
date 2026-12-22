@@ -1279,6 +1279,35 @@ together. Documented in the README checks table and config.example.yaml.
 Implemented directly (owner chose the fast path over an OpenSpec
 change).
 
+### Post-plan: host metrics over SNMP (owner request, OpenSpec change `snmp-host-metrics`)
+
+Owner: *"I need to see CPU/Memory/Disk utilization in addition to just uptime
+on some of the hosts"*, and later: *"snmp needs to be disable/enable per host
+in the ui"*. Approved on 2026-12-22: SNMPv3 only with one shared user, the
+library `github.com/gosnmp/gosnmp` v1.47.0 and the test-only base image
+`alpine:3.25` (digest in the Dockerfile and PLAN.md §3).
+
+- **Off by default, per check.** `checks.snmp_enabled` alone decides whether a
+  host is polled; credentials or a stored host never cause traffic.
+- **gosnmp version.** On 2026-12-22 v1.47.0 was the newest release, with no
+  newer advisory. It is also the minimum: GHSA-w96x-5v55-24xx (critical) has no
+  CVE number, so Trivy may not report an older version.
+- **No SNMP v2c.** Its password travels in clear text and the page has no
+  login, so any LAN visitor could collect it by pointing a check at their own
+  machine.
+- **Memory needs the 64-bit counter type.** net-snmp sends `memSysAvail` as
+  Counter64. Skipping it still gives a plausible number, from the generic RAM
+  entry that counts cache as used, so the integration test checks for it.
+- **Test agent.** `snmpd` in compose.yaml is a real net-snmp agent with dummy
+  credentials. `SNMP_TEST_HOST` points the tests at it; without it they skip.
+- **Open risks.** gosnmp issue #643: an answer that is authenticated but not
+  encrypted is accepted; the fix is planned for v1.48.0. A LAN
+  visitor can make the server send SNMP reads to any host and port, as with the
+  TCP and HTTP checks. Captured SNMPv3 hashes can be attacked offline, hence
+  the long random passphrases.
+- **Known limit.** Unraid's `/mnt/user` is not in the agent's storage table, so
+  the fullest array disk is shown instead of the array's total.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1311,6 +1340,11 @@ change).
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
   it), icon fallbacks, the ⓘ about page, and the one-column collapse
   under 800 px. `./build.sh down` when done.
+- **Host metrics on real devices (`snmp-host-metrics`).** Tested against
+  net-snmp in containers only. Follow the README's "Host metrics over SNMP" on
+  one Raspberry Pi, Unraid, MikroTik, Arch and Ubuntu machine each, and compare
+  the values with `top`, `free` and `df` there (on the router with
+  `/system/resource/print`).
 - **Real-router check (phase 6).** Everything MikroTik was tested against
   the mockapi fixtures, never a real router. To check against yours:
   1. Create the read-only user on the router (README.md — the two commands

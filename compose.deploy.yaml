@@ -30,6 +30,9 @@ services:
       MIKROTIK_URL: ${MIKROTIK_URL:-}
       MIKROTIK_USERNAME: ${MIKROTIK_USERNAME:-}
       MIKROTIK_PASSWORD: ${MIKROTIK_PASSWORD:-}
+      SNMP_USERNAME: ${SNMP_USERNAME:-}
+      SNMP_AUTH_PASSPHRASE: ${SNMP_AUTH_PASSPHRASE:-}
+      SNMP_PRIV_PASSPHRASE: ${SNMP_PRIV_PASSPHRASE:-}
     depends_on:
       db:
         condition: service_healthy

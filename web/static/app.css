@@ -642,6 +642,19 @@ body:has(#show-completed:checked) .todos-completed {
 	font-size: 0.85rem;
 }
 
+/* The SNMP metrics line: a full-width second line inside the row. */
+.check.has-metrics {
+	flex-wrap: wrap;
+	row-gap: 0;
+}
+
+.check-host-metrics {
+	flex: 0 0 100%;
+	color: var(--fg-dim);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
 /* Edit-mode controls in the check rows (db-backed-checks): the actions
    sit right-aligned like the bookmark ones; the two booleans are compact
    inline labels inside the edit popover. */

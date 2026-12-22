@@ -73,6 +73,8 @@ Out of scope for this run: login, Wake-on-LAN, notifications, per-client traffic
 | Trivy | `aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36` | |
 | `github.com/jackc/pgx/v5` | v5.13.0 | Postgres driver and pool (`pgxpool`) |
 | `go.yaml.in/yaml/v4` | v4.0.0 | Reads `config.yaml` |
+| `github.com/gosnmp/gosnmp` | v1.47.0 | SNMPv3 client for the host metrics, approved 2026-12-22. v1.47.0 or newer: older versions have GHSA-w96x-5v55-24xx (critical), which Trivy may not report |
+| SNMP test agent base | `alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e` | Test only (the `snmpd` image), approved 2026-12-22 |
 | SortableJS | 1.15.7 | Vendored into `web/static/vendor/sortable/` with its LICENSE. Drag-and-drop with touch support |
 
 All image digests, including the distroless pin (`sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`), are multi-arch OCI index digests of the same approved versions: their `linux/amd64` entries are the amd64 manifests pinned before, and they also resolve on arm64.
