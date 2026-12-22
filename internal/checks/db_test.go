@@ -157,12 +157,13 @@ func countResults(t *testing.T, name string) int {
 
 // settled waits for a check's result count to stop growing (a run that was
 // already in flight may still commit its row), then returns the stable
-// count. A fixed sleep flaked under parallel -race load.
+// count. Each wait is longer than the tests' check intervals (50 and 70 ms),
+// so the pause between two runs of a live check does not look settled.
 func settled(t *testing.T, name string) int {
 	t.Helper()
 	last := countResults(t, name)
 	for i := 0; i < 40; i++ {
-		time.Sleep(25 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 		n := countResults(t, name)
 		if n == last {
 			return n
