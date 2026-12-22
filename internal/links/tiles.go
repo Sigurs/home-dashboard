@@ -15,12 +15,14 @@ import (
 
 // Tile is one summary box: the name of a theme icon, a value line and a sub line. A degraded
 // tile carries "—" as its value and the reason as its sub line. Class is an
-// optional extra colour class (the price's classification, "down").
+// optional extra colour class (the price's classification, "down"). Secret
+// is the name of a private check, shown blurred in front of the sub line.
 type Tile struct {
-	Icon  string
-	Value string
-	Sub   string
-	Class string
+	Icon   string
+	Value  string
+	Sub    string
+	Class  string
+	Secret string
 }
 
 // buildTiles composes the §7 tile row in diagram order: electricity, WAN,
@@ -71,14 +73,14 @@ func buildTiles(checkGroups []checks.CheckGroup, elec *electricity.Panel, mk *mi
 	// so an unknown check (a fresh start) counts as up; the sub line names
 	// the first down check when any is down ("nas-ssh down" in §7).
 	var total, downs int
-	firstDown := ""
+	var firstDown *checks.CheckStatus
 	for _, g := range checkGroups {
 		for _, c := range g.Checks {
 			total++
 			if c.Status == checks.StatusDown {
 				downs++
-				if firstDown == "" {
-					firstDown = c.Name
+				if firstDown == nil {
+					firstDown = &c
 				}
 			}
 		}
@@ -87,8 +89,10 @@ func buildTiles(checkGroups []checks.CheckGroup, elec *electricity.Panel, mk *mi
 	switch {
 	case total == 0:
 		checksTile.Sub = "no checks configured"
+	case downs > 0 && firstDown.Private:
+		checksTile.Secret, checksTile.Sub, checksTile.Class = firstDown.Name, "down", "down"
 	case downs > 0:
-		checksTile.Sub, checksTile.Class = firstDown+" down", "down"
+		checksTile.Sub, checksTile.Class = firstDown.Name+" down", "down"
 	default:
 		checksTile.Sub = "all up"
 	}

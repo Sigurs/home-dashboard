@@ -1,12 +1,14 @@
 package links
 
 import (
+	"html/template"
 	"strings"
 	"testing"
 
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
+	"github.com/sigurs/home-dashboard/web"
 )
 
 // buildTiles is a pure function over the already-computed panel data, so
@@ -65,6 +67,31 @@ func TestBuildTilesDownCheck(t *testing.T) {
 	got := tileFor(t, tiles, "pulse")
 	if got.Value != "1/3 up" || got.Sub != "nas-ssh down" || got.Class != "down" {
 		t.Errorf("checks tile = %+v, want 1/3 up + nas-ssh down", got)
+	}
+}
+
+func TestBuildTilesPrivateDownCheck(t *testing.T) {
+	// A private check's name goes to Secret, which the template blurs, and
+	// never into the plain sub line.
+	groups := []checks.CheckGroup{{Checks: []checks.CheckStatus{
+		{Name: "hidden-nas", Status: checks.StatusDown, Private: true},
+	}}}
+	tiles := buildTiles(groups, nil, nil)
+	got := tileFor(t, tiles, "pulse")
+	if got.Secret != "hidden-nas" || got.Sub != "down" || got.Class != "down" {
+		t.Errorf("checks tile = %+v, want the name in Secret only", got)
+	}
+
+	tmpl, err := template.ParseFS(web.FS, "templates/tiles.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := tmpl.ExecuteTemplate(&out, "tiles", map[string]any{"Tiles": tiles}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `<span class="secret" data-reveal="hidden-nas"`) {
+		t.Errorf("the private name is not blurred:\n%s", out.String())
 	}
 }
 

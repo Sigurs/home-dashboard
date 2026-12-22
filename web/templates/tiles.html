@@ -6,7 +6,9 @@
 <div class="nc-panel nc-stat{{if .Class}} {{.Class}}{{end}}">
 	<span class="nc-icon nc-icon-l nc-icon-{{.Icon}}" aria-hidden="true"></span>
 	<span class="nc-stat-value nc-num">{{.Value}}</span>
-	<span class="nc-stat-label">{{.Sub}}</span>
+	{{/* A private check's name is blurred here as in the checks panel. */}}
+	<span class="nc-stat-label">{{if .Secret}}<span class="secret" data-reveal="{{.Secret}}"
+		title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Secret}}</span> {{end}}{{.Sub}}</span>
 </div>
 {{end}}
 {{end}}
