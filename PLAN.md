@@ -73,6 +73,8 @@ Out of scope for this run: login, Wake-on-LAN, notifications, per-client traffic
 | Trivy | `aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36` | |
 | `github.com/jackc/pgx/v5` | v5.13.0 | Postgres driver and pool (`pgxpool`) |
 | `go.yaml.in/yaml/v4` | v4.0.0 | Reads `config.yaml` |
+| `github.com/gosnmp/gosnmp` | v1.47.0 | SNMPv3 client for the host metrics, approved 2026-12-22. v1.47.0 or newer: older versions have GHSA-w96x-5v55-24xx (critical), which Trivy may not report |
+| SNMP test agent base | `alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e` | Test only (the `snmpd` image), approved 2026-12-22 |
 | SortableJS | 1.15.7 | Vendored into `web/static/vendor/sortable/` with its LICENSE. Drag-and-drop with touch support |
 
 All image digests, including the distroless pin (`sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`), are multi-arch OCI index digests of the same approved versions: their `linux/amd64` entries are the amd64 manifests pinned before, and they also resolve on arm64.
@@ -264,21 +266,23 @@ Scheduling and display:
 - **No JavaScript.** Without JS, everything except drag-and-drop still works.
 - **Layout.** Use CSS grid. The grid collapses to one column under 800 px wide.
 
-## 8. Tokyo Night theme (`web/static/app.css`)
+## 8. Tokyo Night theme (`web/static/night-city/`)
 
-Define these as CSS custom properties and use nothing else:
+Changed by the owner (openspec change `ui-refresh`): the look is now the reusable
+`night-city` theme, described in `web/static/night-city/DESIGN.md`. `app.css` holds only
+the dashboard's own layout and parts. The palette is the same, with the prefix `--nc-`:
 
 ```
---bg:#1a1b26; --bg-dark:#16161e; --bg-hl:#292e42; --border:#414868;
---fg:#c0caf5; --fg-dim:#a9b1d6; --comment:#565f89;
---blue:#7aa2f7; --cyan:#7dcfff; --green:#9ece6a; --yellow:#e0af68;
---orange:#ff9e64; --red:#f7768e; --magenta:#bb9af7; --teal:#73daca;
+--nc-bg:#1a1b26; --nc-bg-dark:#16161e; --nc-bg-hl:#292e42; --nc-border:#414868;
+--nc-fg:#c0caf5; --nc-fg-dim:#a9b1d6; --nc-comment:#565f89;
+--nc-blue:#7aa2f7; --nc-cyan:#7dcfff; --nc-green:#9ece6a; --nc-yellow:#e0af68;
+--nc-orange:#ff9e64; --nc-red:#f7768e; --nc-magenta:#bb9af7; --nc-teal:#73daca;
 ```
 
-- **Surfaces.** The page background is `--bg`. Panels use `--bg-dark` with a 1 px `--border` and 8 px radius. Hover uses `--bg-hl`.
-- **Text and links.** Links are `--blue`, headings `--magenta`, muted text `--comment`.
+- **Surfaces.** A pixel-art street at night is behind the page. Panels are flat, 92% opaque, with a 1 px `--nc-border` line, square corners and the title set into the line.
+- **Text and links.** Links have the text colour, panel titles are `--nc-blue`, muted text is `--nc-muted`.
 - **Font.** Use the system font stack, with a monospace font for numbers.
-- **Charts.** rx in `--cyan`, tx in `--magenta`, price bars in the classification colours.
+- **Charts.** rx as an area in `--nc-cyan`, tx as a line in `--nc-magenta`, price bars in the classification colours.
 
 ## 9. Config example (`config.example.yaml`)
 

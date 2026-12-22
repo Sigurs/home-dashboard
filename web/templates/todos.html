@@ -8,7 +8,7 @@
      dd.mm.yyyy (owner); the date inputs and the export JSON keep ISO
      YYYY-MM-DD, which those formats require. */}}
 {{define "todos"}}
-<h2>Todos</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Todos</h2>
 {{/* The quick-add row is always visible (owner revision: "todo should be
      addable outside the edit mode") — one slim row posting the existing
      create-todo route, PRG like every other form here. */}}
@@ -22,36 +22,36 @@
 	</select>
 	<button type="submit">Add</button>
 </form>
-<ul class="todos-list">
+<ul class="todos-list nc-list">
 	{{range .Todos.Active}}
-	<li class="todo" data-id="{{.ID}}">
-		<span class="drag-handle" aria-hidden="true">⠿</span>
+	<li class="nc-row todo" data-id="{{.ID}}">
+		<span class="drag-handle" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 		{{/* The done toggle carries the explicit target state, so it
 		     works without JavaScript and a repeated submit is idempotent. */}}
 		<form class="todo-done" method="post" action="/todos/{{.ID}}/done">
 			<input type="hidden" name="done" value="true">
-			<button type="submit" aria-label="Mark {{.Title}} done">✓</button>
+			<button type="submit" class="nc-iconbtn" aria-label="Mark {{.Title}} done"><span class="nc-icon nc-icon-check" aria-hidden="true"></span></button>
 		</form>
 		<span class="todo-title">{{.Title}}</span>
-		{{if .DueDate}}<span class="due{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
-		<span class="todo-prio prio-{{.Priority}}">{{.Priority}}</span>
-		<span class="todo-actions">
+		{{if .DueDate}}<span class="due nc-num{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
+		<span class="nc-tag prio-{{.Priority}}">{{.Priority}}</span>
+		<span class="todo-actions row-actions">
 			<details class="item-edit">
-				<summary aria-label="Edit {{.Title}}">✎</summary>
-				<form method="post" action="/todos/{{.ID}}">
-					<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
-					<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}" aria-label="Due date">
-					<select name="priority" aria-label="Priority">
+				<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
+				<form class="nc-popover nc-form" method="post" action="/todos/{{.ID}}">
+					<label>Title<input name="title" value="{{.Title}}" required maxlength="100"></label>
+					<label>Due date<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}"></label>
+					<label>Priority<select name="priority">
 						<option value="high"{{if eq .Priority "high"}} selected{{end}}>high</option>
 						<option value="medium"{{if eq .Priority "medium"}} selected{{end}}>medium</option>
 						<option value="low"{{if eq .Priority "low"}} selected{{end}}>low</option>
-					</select>
-					<button type="submit">Save</button>
+					</select></label>
+					<button type="submit" class="nc-primary">Save</button>
 				</form>
 			</details>
 			<form method="post" action="/todos/{{.ID}}/delete"
 				data-confirm="Delete {{.Title}}?">
-				<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+				<button type="submit" class="nc-iconbtn" aria-label="Delete {{.Title}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 			</form>
 		</span>
 	</li>
@@ -62,36 +62,36 @@
      project's edit-toggle idiom — pure CSS visibility, no JS. It is the
      only reveal path (owner revision): every per-item control works
      outside edit mode, so edit mode no longer reveals the list. */}}
-<input type="checkbox" id="show-completed" class="visually-hidden">
+<input type="checkbox" id="show-completed" class="nc-sr">
 <label for="show-completed" class="todo-completed-toggle">Show completed ({{len .Todos.Completed}})</label>
-<ul class="todos-completed">
+<ul class="todos-completed nc-list">
 	{{range .Todos.Completed}}
-	<li class="todo done" data-id="{{.ID}}">
-		<span class="drag-handle" aria-hidden="true">⠿</span>
+	<li class="nc-row todo done" data-id="{{.ID}}">
+		<span class="drag-handle" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 		<form class="todo-done" method="post" action="/todos/{{.ID}}/done">
 			<input type="hidden" name="done" value="false">
-			<button type="submit" aria-label="Mark {{.Title}} not done">↺</button>
+			<button type="submit" class="nc-iconbtn" aria-label="Mark {{.Title}} not done"><span class="nc-icon nc-icon-undo" aria-hidden="true"></span></button>
 		</form>
 		<span class="todo-title">{{.Title}}</span>
-		{{if .DueDate}}<span class="due{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
-		<span class="todo-prio prio-{{.Priority}}">{{.Priority}}</span>
-		<span class="todo-actions">
+		{{if .DueDate}}<span class="due nc-num{{with .Urgency}} due-{{.}}{{end}}">{{.DueDate.Format "02.01.2006"}}</span>{{end}}
+		<span class="nc-tag prio-{{.Priority}}">{{.Priority}}</span>
+		<span class="todo-actions row-actions">
 			<details class="item-edit">
-				<summary aria-label="Edit {{.Title}}">✎</summary>
-				<form method="post" action="/todos/{{.ID}}">
-					<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
-					<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}" aria-label="Due date">
-					<select name="priority" aria-label="Priority">
+				<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
+				<form class="nc-popover nc-form" method="post" action="/todos/{{.ID}}">
+					<label>Title<input name="title" value="{{.Title}}" required maxlength="100"></label>
+					<label>Due date<input type="date" name="due_date" value="{{if .DueDate}}{{.DueDate.Format "2006-01-02"}}{{end}}"></label>
+					<label>Priority<select name="priority">
 						<option value="high"{{if eq .Priority "high"}} selected{{end}}>high</option>
 						<option value="medium"{{if eq .Priority "medium"}} selected{{end}}>medium</option>
 						<option value="low"{{if eq .Priority "low"}} selected{{end}}>low</option>
-					</select>
-					<button type="submit">Save</button>
+					</select></label>
+					<button type="submit" class="nc-primary">Save</button>
 				</form>
 			</details>
 			<form method="post" action="/todos/{{.ID}}/delete"
 				data-confirm="Delete {{.Title}}?">
-				<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+				<button type="submit" class="nc-iconbtn" aria-label="Delete {{.Title}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 			</form>
 		</span>
 	</li>
@@ -99,6 +99,6 @@
 </ul>
 {{end}}
 {{if and (not .Todos.Active) (not .Todos.Completed)}}
-<p class="muted">No todos yet.</p>
+<p class="nc-muted">No todos yet.</p>
 {{end}}
 {{end}}

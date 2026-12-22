@@ -141,7 +141,7 @@ func startReconciler(t *testing.T) context.CancelFunc {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	Start(ctx, testPool, reload)
+	Start(ctx, testPool, reload, config.SNMP{})
 	return cancel
 }
 
@@ -157,12 +157,13 @@ func countResults(t *testing.T, name string) int {
 
 // settled waits for a check's result count to stop growing (a run that was
 // already in flight may still commit its row), then returns the stable
-// count. A fixed sleep flaked under parallel -race load.
+// count. Each wait is longer than the tests' check intervals (50 and 70 ms),
+// so the pause between two runs of a live check does not look settled.
 func settled(t *testing.T, name string) int {
 	t.Helper()
 	last := countResults(t, name)
 	for i := 0; i < 40; i++ {
-		time.Sleep(25 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 		n := countResults(t, name)
 		if n == last {
 			return n
@@ -280,17 +281,12 @@ func TestPanelDegradesOnBrokenChecksTable(t *testing.T) {
 	resetChecks(t)
 	ctx := context.Background()
 
-	if _, err := testPool.Exec(ctx, `DROP TABLE checks`); err != nil {
-		t.Fatalf("drop checks: %v", err)
+	if _, err := testPool.Exec(ctx, `ALTER TABLE checks RENAME TO checks_gone`); err != nil {
+		t.Fatalf("hide checks: %v", err)
 	}
 	defer func() {
-		// Migrate only applies versions above the stored maximum, so the
-		// version row must go too or the table never comes back.
-		if _, err := testPool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = 4`); err != nil {
-			t.Errorf("forget version 4: %v", err)
-		}
-		if err := store.Migrate(ctx, testPool); err != nil {
-			t.Errorf("re-migrate: %v", err)
+		if _, err := testPool.Exec(ctx, `ALTER TABLE checks_gone RENAME TO checks`); err != nil {
+			t.Errorf("restore checks: %v", err)
 		}
 	}()
 

@@ -3,6 +3,7 @@ module github.com/sigurs/home-dashboard
 go 1.27
 
 require (
+	github.com/gosnmp/gosnmp v1.47.0
 	github.com/jackc/pgx/v5 v5.13.0
 	go.yaml.in/yaml/v4 v4.0.0
 )

@@ -26,6 +26,7 @@ type Config struct {
 	WebSearchURL string      `yaml:"websearch_url"`
 	Mikrotik     Mikrotik    `yaml:"mikrotik"`
 	Electricity  Electricity `yaml:"electricity"`
+	SNMP         SNMP        `yaml:"snmp"`
 	Checks       []Check     `yaml:"checks"`
 }
 
@@ -69,6 +70,10 @@ type Check struct {
 	// same reveal mechanism as the public IP and MACs) — for services
 	// whose name alone is sensitive on a shared screen.
 	Private bool `yaml:"private"`
+	// SNMPEnabled switches CPU/memory/disk metrics on for this check;
+	// SNMPHost is the host (or host:port) they are read from.
+	SNMPEnabled bool   `yaml:"snmp_enabled"`
+	SNMPHost    string `yaml:"snmp_host"`
 }
 
 // defaults returns the values for every key that may be absent, except
@@ -91,13 +96,14 @@ func defaults() Config {
 			ExpensiveAbove: 15.0,
 			Windows:        []string{"1h", "3h"},
 		},
+		SNMP: SNMP{AuthProtocol: "sha256"},
 	}
 }
 
 // Load reads the config file at path, expands ${VAR} references from the
 // environment, applies defaults and validates. Secrets (DATABASE_URL,
-// MIKROTIK_PASSWORD) come only from the environment, never from committed
-// files.
+// MIKROTIK_PASSWORD, SNMP_AUTH_PASSPHRASE, SNMP_PRIV_PASSPHRASE) come only
+// from the environment, never from committed files.
 func Load(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -158,6 +164,9 @@ func (c *Config) validate() error {
 			return fmt.Errorf("electricity.windows[%d]: bad duration %q", i, w)
 		}
 	}
+	if err := c.SNMP.validate(); err != nil {
+		return err
+	}
 
 	seen := make(map[string]bool, len(c.Checks))
 	for _, ch := range c.Checks {
@@ -177,6 +186,9 @@ func (c *Config) validate() error {
 			if _, err := time.ParseDuration(d.value); err != nil {
 				return fmt.Errorf("check %q: bad %s %q", ch.Name, d.field, d.value)
 			}
+		}
+		if err := ValidateSNMPTarget(ch.SNMPEnabled, ch.SNMPHost); err != nil {
+			return fmt.Errorf("check %q: %w", ch.Name, err)
 		}
 	}
 	return nil

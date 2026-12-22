@@ -1,0 +1,421 @@
+/* night-city 1.0.1 — a small dark theme: Tokyo Night colours, flat see-through
+ * panels with thin square lines, and a pixel-art street at night behind the page.
+ * Plain CSS and images, nothing else.
+ *
+ * Use: copy this folder, link this file, put class="nc" on <body>.
+ * README.md lists the classes, DESIGN.md describes the design. Do not edit a
+ * copy; override in your own CSS.
+ *
+ * Everything is in one cascade layer, so any rule in your own stylesheet
+ * wins without !important or longer selectors. */
+@layer night-city {
+
+:root {
+	--nc-version: "1.0.1";
+
+	/* Tokyo Night */
+	--nc-bg: #1a1b26;
+	--nc-bg-dark: #16161e;
+	--nc-bg-hl: #292e42;
+	--nc-border: #414868;
+	--nc-fg: #c0caf5;
+	--nc-fg-dim: #a9b1d6;
+	--nc-comment: #565f89;
+	--nc-blue: #7aa2f7;
+	--nc-cyan: #7dcfff;
+	--nc-green: #9ece6a;
+	--nc-yellow: #e0af68;
+	--nc-orange: #ff9e64;
+	--nc-red: #f7768e;
+	--nc-magenta: #bb9af7;
+	--nc-teal: #73daca;
+
+	/* Derived: --nc-comment is too dark to read as text, so secondary text
+	   is a lighter step of the same hue; the rest are the colours above
+	   with transparency. */
+	--nc-muted: #9aa3ce;
+	--nc-line: rgba(122, 162, 247, 0.16);
+	--nc-hover: rgba(122, 162, 247, 0.1);
+	--nc-track: rgba(122, 162, 247, 0.16);
+	--nc-well: #11121a;
+	--nc-panel: rgba(22, 22, 32, 0.92);
+	--nc-popover: #1a1b28;
+	--nc-sky: #12121b; /* top row of scene.png */
+
+	/* Space, shape, type */
+	--nc-gap: 1rem;
+	--nc-pad: 1rem;
+	--nc-px: 2px; /* one pixel of popover frames, checkboxes and meters */
+	--nc-scene-px: 3px; /* one pixel of the scene */
+	--nc-scene-focus: 440; /* scene column shown in the middle of the window */
+	--nc-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+	--nc-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+/* --- page and scene ------------------------------------------------------- */
+
+.nc {
+	margin: 0;
+	padding: var(--nc-gap);
+	min-height: 100dvh;
+	box-sizing: border-box;
+	background: var(--nc-sky);
+	color: var(--nc-fg);
+	font: 0.9375rem/1.5 var(--nc-font);
+	color-scheme: dark;
+	accent-color: var(--nc-blue);
+	scrollbar-color: var(--nc-border) transparent;
+}
+
+/* The scene is fixed to the window, so it stays put on a long page and never
+   adds height. ::after holds the few pixels that change in the second frame. */
+.nc::before,
+.nc::after {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: url("scene.png") calc(50vw - var(--nc-scene-focus) * var(--nc-scene-px)) 100% / calc(880 * var(--nc-scene-px)) auto no-repeat;
+	image-rendering: pixelated;
+}
+
+.nc::after {
+	background-image: url("scene-2.png");
+	animation: nc-scene 14s steps(1) infinite;
+}
+
+@keyframes nc-scene {
+	0%, 100% { opacity: 0; }
+	62%, 70% { opacity: 1; }
+	71% { opacity: 0; }
+	74%, 90% { opacity: 1; }
+	91% { opacity: 0; }
+}
+
+/* --- base elements ---------------------------------------------------------
+   :where() keeps these at the lowest weight. */
+
+:where(.nc) *,
+:where(.nc) *::before,
+:where(.nc) *::after { box-sizing: border-box; scrollbar-width: thin; }
+
+/* A component's own display value must not bring back a hidden element. */
+.nc [hidden] { display: none !important; }
+
+:where(.nc) :where(h1, h2, h3) {
+	margin: 0;
+	line-height: 1.3;
+	font-weight: 600;
+	color: var(--nc-fg);
+}
+
+:where(.nc) h1 { font-size: 1.125rem; }
+:where(.nc) h2 { font-size: 1rem; }
+:where(.nc) h3 {
+	font-size: 0.75rem;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--nc-muted);
+}
+
+:where(.nc) p { margin: 0; }
+
+:where(.nc) a {
+	color: var(--nc-fg);
+	text-decoration: none;
+}
+
+:where(.nc) a:hover { color: var(--nc-cyan); }
+
+/* The second selector: a date field's own calendar button has the focus. */
+:where(.nc) :focus-visible,
+:where(.nc) input:not([type="checkbox"]):focus-within {
+	outline: 2px solid var(--nc-cyan);
+	outline-offset: 2px;
+}
+
+/* Controls: a thin square line, no fill. */
+:where(.nc) :where(button, input, select, textarea) {
+	font: inherit;
+	color: var(--nc-fg);
+	background: none;
+	border: 1px solid var(--nc-border);
+	border-radius: 0;
+	min-height: 2rem;
+	padding: 0.2rem 0.6rem;
+	margin: 0;
+}
+
+/* The open list of a select takes this colour. */
+:where(.nc) option { background: var(--nc-popover); }
+
+:where(.nc) ::placeholder { color: var(--nc-muted); opacity: 1; }
+
+:where(.nc) :where(input[type="checkbox"]) {
+	appearance: none;
+	flex-shrink: 0;
+	min-height: 0;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: var(--nc-px) solid var(--nc-border);
+}
+
+/* Ticked: a blue square inside the box. */
+:where(.nc) :where(input[type="checkbox"]):checked {
+	background: var(--nc-blue);
+	box-shadow: inset 0 0 0 calc(2 * var(--nc-px)) var(--nc-well);
+}
+
+:where(.nc) button { cursor: pointer; font-weight: 600; }
+:where(.nc) button:hover { color: var(--nc-cyan); border-color: var(--nc-cyan); }
+:where(.nc) button:active { transform: translateY(1px); }
+
+:where(.nc) summary { cursor: pointer; }
+
+/* --- components ----------------------------------------------------------- */
+
+/* Flat fill and a thin square line. */
+.nc-panel,
+.nc-topbar {
+	background: var(--nc-panel);
+	border: 1px solid var(--nc-border);
+}
+
+.nc-panel { padding: 0.75rem var(--nc-pad) var(--nc-pad); }
+
+/* The title sits in the panel's top line, half above it. */
+.nc-panel:has(> .nc-title) { margin-top: 0.6rem; }
+
+/* A panel with an open popover paints above its neighbours. */
+.nc-panel:has(details[open]) { position: relative; z-index: 20; }
+
+.nc-topbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	padding: 0.5rem 0.75rem;
+	position: relative;
+	z-index: 25;
+}
+
+/* Opaque, to interrupt the line. Do not set overflow on the panel itself: it
+   would cut the title off. */
+.nc-title {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	width: fit-content;
+	max-width: 100%;
+	margin: -1.5rem 0 0.4rem -0.4rem;
+	padding: 0 0.5rem;
+	font-family: var(--nc-mono);
+	font-size: 0.875rem;
+	color: var(--nc-blue);
+	background: var(--nc-popover);
+}
+
+.nc-muted { color: var(--nc-muted); }
+.nc-num { font-family: var(--nc-mono); font-size: 0.94em; font-variant-numeric: tabular-nums; }
+
+button.nc-primary { color: var(--nc-bg-dark); background: var(--nc-blue); border-color: var(--nc-blue); }
+button.nc-primary:hover { color: var(--nc-bg-dark); background: var(--nc-cyan); }
+
+/* Square, borderless control around one icon: button, a, label or summary. */
+.nc-iconbtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	min-height: 0;
+	padding: 0;
+	flex-shrink: 0;
+	border: 0;
+	cursor: pointer;
+	list-style: none;
+}
+
+.nc-iconbtn::-webkit-details-marker { display: none; }
+.nc-iconbtn:hover { background: var(--nc-track); }
+
+.nc-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: 2rem;
+	padding: 0 0.65rem;
+	border: 1px solid var(--nc-border);
+}
+
+.nc-tag {
+	display: inline-block;
+	padding: 0 0.4rem;
+	font-size: 0.75rem;
+	line-height: 1.35rem;
+	color: var(--nc-fg);
+	background: var(--nc-track);
+}
+
+.nc-list { list-style: none; margin: 0; padding: 0; }
+
+.nc-row {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	min-height: 2.125rem;
+	margin: 0 -0.5rem;
+	padding: 0.15rem 0.5rem;
+}
+
+.nc-row:hover { background: var(--nc-hover); }
+
+/* Headline number: icon, value, small label. */
+.nc-stat {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	column-gap: 0.85rem;
+	align-items: center;
+	padding: 0.65rem var(--nc-pad);
+}
+
+.nc-stat > .nc-icon { grid-row: span 2; }
+.nc-stat-value { font-size: 1.1875rem; font-weight: 600; line-height: 1.3; }
+.nc-stat-label { font-size: 0.8125rem; line-height: 1.3; color: var(--nc-muted); }
+
+.nc-table { width: 100%; border-collapse: collapse; }
+.nc-table :is(th, td) { padding: 0.4rem 1rem 0.4rem 0; text-align: left; border-bottom: 1px solid var(--nc-line); }
+.nc-table th { font-size: 0.8125rem; font-weight: 500; color: var(--nc-muted); }
+.nc-table tbody tr:last-child td { border-bottom: 0; }
+
+.nc-stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--nc-gap); }
+
+.nc-form { display: grid; gap: 0.6rem; max-width: 32rem; }
+.nc-form > label { display: grid; gap: 0.2rem; font-size: 0.8125rem; color: var(--nc-muted); }
+.nc-form > label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.5rem; }
+
+/* Opaque, with a frame of four hard shadows that leaves the corners open. */
+.nc-popover {
+	position: absolute;
+	top: calc(100% + 0.35rem);
+	left: 0;
+	z-index: 30;
+	min-width: 16rem;
+	padding: 0.75rem;
+	background: var(--nc-popover);
+	box-shadow: 0 calc(-1 * var(--nc-px)) var(--nc-blue), 0 var(--nc-px) var(--nc-blue),
+		calc(-1 * var(--nc-px)) 0 var(--nc-blue), var(--nc-px) 0 var(--nc-blue);
+}
+
+.nc-alert {
+	padding: 0.5rem 0.75rem;
+	border: var(--nc-px) solid var(--nc-red);
+	background: var(--nc-popover);
+	color: var(--nc-red);
+}
+
+/* <meter>: a row of pixel blocks, so no inline width is needed. The browser
+   picks the colour from low, high and optimum. Browsers disagree about a
+   value equal to low or high, so use halves: low="74.5" turns yellow at 75. */
+.nc-meter {
+	-webkit-appearance: none;
+	appearance: none;
+	display: block;
+	width: 100%;
+	height: 8px;
+	min-height: 0;
+	border: 0;
+	background: var(--nc-track);
+	-webkit-mask: repeating-linear-gradient(90deg, black 0 6px, transparent 6px 8px);
+	mask: repeating-linear-gradient(90deg, black 0 6px, transparent 6px 8px);
+}
+
+/* Chromium centres the bar in a three-row grid; span all of it. */
+.nc-meter::-webkit-meter-bar { grid-row: 1 / -1; height: 100%; border: 0; border-radius: 0; background: none; }
+.nc-meter::-webkit-meter-optimum-value { background: var(--nc-blue); }
+.nc-meter::-webkit-meter-suboptimum-value { background: var(--nc-yellow); }
+.nc-meter::-webkit-meter-even-less-good-value { background: var(--nc-red); }
+.nc-meter::-moz-meter-bar { background: var(--nc-blue); }
+.nc-meter:-moz-meter-sub-optimum::-moz-meter-bar { background: var(--nc-yellow); }
+.nc-meter:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--nc-red); }
+
+.nc-end { margin-left: auto; }
+
+/* Hidden from view but not from the keyboard or a screen reader. A label right
+   after a hidden checkbox shows its focus. */
+.nc-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.nc-sr:focus-visible + label { outline: 2px solid var(--nc-cyan); outline-offset: 2px; }
+
+/* --- pixel icons: one row of 8x8 tiles in icons.svg ------------------------ */
+
+.nc-icon {
+	--nc-i: 0;
+	--nc-size: 16px; /* keep to multiples of 8 */
+	display: inline-block;
+	flex-shrink: 0;
+	vertical-align: -0.2em;
+	width: var(--nc-size);
+	height: var(--nc-size);
+	background: url("icons.svg") calc(var(--nc-i) * -1 * var(--nc-size)) 0 / auto 100% no-repeat;
+}
+
+.nc-icon-l { --nc-size: 24px; }
+.nc-icon-s { --nc-size: 8px; }
+
+.nc-icon-city { --nc-i: 0; }
+.nc-icon-bolt { --nc-i: 1; }
+.nc-icon-globe { --nc-i: 2; }
+.nc-icon-pulse { --nc-i: 3; }
+.nc-icon-wifi { --nc-i: 4; }
+.nc-icon-chip { --nc-i: 5; }
+.nc-icon-device { --nc-i: 6; }
+.nc-icon-check { --nc-i: 7; }
+.nc-icon-list { --nc-i: 8; }
+.nc-icon-book { --nc-i: 9; }
+.nc-icon-plus { --nc-i: 10; }
+.nc-icon-pencil { --nc-i: 11; }
+.nc-icon-trash { --nc-i: 12; }
+.nc-icon-info { --nc-i: 13; }
+.nc-icon-more { --nc-i: 14; }
+.nc-icon-grip { --nc-i: 15; }
+.nc-icon-undo { --nc-i: 16; }
+
+/* Status marks differ in shape as well as colour. */
+.nc-icon-up { --nc-i: 17; }
+.nc-icon-down { --nc-i: 18; }
+.nc-icon-warn { --nc-i: 19; }
+.nc-icon-unknown { --nc-i: 20; }
+
+/* --- small screens and preferences ---------------------------------------- */
+
+/* The scene is 880 pixels wide; scale it in whole steps so it always covers. */
+@media (min-width: 2641px) { :root { --nc-scene-px: 4px; } }
+@media (min-width: 3521px) { :root { --nc-scene-px: 5px; } }
+@media (min-width: 4401px) { :root { --nc-scene-px: 6px; } }
+@media (max-width: 1100px) { :root { --nc-scene-focus: 255; } }
+
+/* Phones: smaller scene, with room below the content to see it. */
+@media (max-width: 800px) {
+	:root { --nc-scene-px: 2px; --nc-panel: rgba(22, 22, 32, 0.94); }
+	.nc { padding-bottom: 15rem; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	:root { --nc-panel: var(--nc-bg-dark); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nc::after { animation: none; opacity: 0; }
+}
+
+}

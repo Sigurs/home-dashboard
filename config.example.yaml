@@ -21,8 +21,16 @@ electricity:
   cheap_below: 5.0
   expensive_above: 15.0
   windows: ["1h", "3h"]
+# Optional SNMPv3 credentials for CPU/RAM/disk metrics, the same on every
+# host. They poll nothing by themselves: switch SNMP on per check in the UI.
+snmp:
+  username: "${SNMP_USERNAME}"
+  auth_protocol: "sha256"    # sha256 | sha (if one of the hosts lacks SHA-256)
+  auth_passphrase: "${SNMP_AUTH_PASSPHRASE}"
+  priv_passphrase: "${SNMP_PRIV_PASSPHRASE}"
 checks:
-  # Add "private: true" to an entry to blur its name until clicked.
+  # Add "private: true" to an entry to blur its name until clicked, and
+  # "snmp_enabled: true, snmp_host: nas.lan" to show its host's metrics.
   - {name: "NAS web", type: http, target: "https://nas.lan", group: "servers"}
   - {name: "NAS ssh", type: ssh,  target: "nas.lan:22",      group: "servers"}
   - {name: "Router",  type: tcp,  target: "192.168.88.1:443", interval: "60s"}

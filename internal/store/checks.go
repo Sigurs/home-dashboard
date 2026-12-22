@@ -22,7 +22,8 @@ import (
 )
 
 // CheckResult is one row of check_results. CertExpiresAt is nil for
-// non-HTTPS checks.
+// non-HTTPS checks. The metrics (openspec change snmp-host-metrics) are nil
+// when not read or not reported; MetricsError says why a read failed.
 type CheckResult struct {
 	Name          string
 	CheckedAt     time.Time
@@ -30,14 +31,22 @@ type CheckResult struct {
 	LatencyMS     int
 	Detail        string
 	CertExpiresAt *time.Time
+	CPUPct        *int
+	MemPct        *int
+	DiskPct       *int
+	DiskName      string // the fullest disk
+	DiskDetail    string // every disk, fullest first
+	MetricsError  string
 }
 
 // InsertCheckResult stores one check run.
 func InsertCheckResult(ctx context.Context, pool *pgxpool.Pool, r CheckResult) error {
 	_, err := pool.Exec(ctx,
-		`INSERT INTO check_results (check_name, checked_at, ok, latency_ms, detail, cert_expires_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
-		r.Name, r.CheckedAt, r.OK, r.LatencyMS, r.Detail, r.CertExpiresAt)
+		`INSERT INTO check_results (check_name, checked_at, ok, latency_ms, detail, cert_expires_at,
+		                            cpu_pct, mem_pct, disk_pct, disk_name, disk_detail, metrics_error)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''))`,
+		r.Name, r.CheckedAt, r.OK, r.LatencyMS, r.Detail, r.CertExpiresAt,
+		r.CPUPct, r.MemPct, r.DiskPct, r.DiskName, r.DiskDetail, r.MetricsError)
 	if err != nil {
 		return fmt.Errorf("insert check result: %w", err)
 	}
@@ -51,7 +60,8 @@ func LatestCheckResults(ctx context.Context, pool *pgxpool.Pool) (map[string]Che
 	rows, err := pool.Query(ctx,
 		`SELECT DISTINCT ON (check_name)
 		        check_name, checked_at, COALESCE(ok, false), COALESCE(latency_ms, 0),
-		        COALESCE(detail, ''), cert_expires_at
+		        COALESCE(detail, ''), cert_expires_at, cpu_pct, mem_pct, disk_pct,
+		        COALESCE(disk_name, ''), COALESCE(disk_detail, ''), COALESCE(metrics_error, '')
 		 FROM check_results
 		 ORDER BY check_name, checked_at DESC`)
 	if err != nil {
@@ -61,7 +71,8 @@ func LatestCheckResults(ctx context.Context, pool *pgxpool.Pool) (map[string]Che
 	out := make(map[string]CheckResult)
 	for rows.Next() {
 		var r CheckResult
-		if err := rows.Scan(&r.Name, &r.CheckedAt, &r.OK, &r.LatencyMS, &r.Detail, &r.CertExpiresAt); err != nil {
+		if err := rows.Scan(&r.Name, &r.CheckedAt, &r.OK, &r.LatencyMS, &r.Detail, &r.CertExpiresAt,
+			&r.CPUPct, &r.MemPct, &r.DiskPct, &r.DiskName, &r.DiskDetail, &r.MetricsError); err != nil {
 			return nil, err
 		}
 		out[r.Name] = r
@@ -122,6 +133,8 @@ type Check struct {
 	ExpectStatus  int    `json:"expect_status"`
 	TLSSkipVerify bool   `json:"tls_skip_verify"`
 	Private       bool   `json:"private"`
+	SNMPEnabled   bool   `json:"snmp_enabled"`
+	SNMPHost      string `json:"snmp_host"` // kept while SNMPEnabled is off
 	Position      int    `json:"position"`
 }
 
@@ -134,8 +147,9 @@ var checkTypes = map[string]bool{"http": true, "tcp": true, "ssh": true}
 // enforced by the database constraint and mapped in createCheck/updateCheck),
 // the type is http/tcp/ssh, an http target is an http/https URL (the links
 // rule — it rejects javascript: and friends), a tcp/ssh target is an
-// explicit host:port, interval/timeout parse as durations, and the expect
-// status is 0 (unset) or 100–599. Failures wrap ErrInvalidEntry so handlers
+// explicit host:port, interval/timeout parse as durations, the expect
+// status is 0 (unset) or 100–599, and the SNMP host is a host or host:port,
+// required when SNMP is on. Failures wrap ErrInvalidEntry so handlers
 // answer 4xx. Validation lives here so every write path is covered.
 func validateCheck(c Check) error {
 	if n := len([]rune(strings.TrimSpace(c.Name))); n < 1 || n > 100 {
@@ -169,6 +183,9 @@ func validateCheck(c Check) error {
 	if c.ExpectStatus != 0 && (c.ExpectStatus < 100 || c.ExpectStatus > 599) {
 		return fmt.Errorf("%w: expect_status must be 0 or 100-599, got %d", ErrInvalidEntry, c.ExpectStatus)
 	}
+	if err := config.ValidateSNMPTarget(c.SNMPEnabled, c.SNMPHost); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidEntry, err)
+	}
 	return nil
 }
 
@@ -179,6 +196,7 @@ func withCheckDefaults(c Check) Check {
 	c.Type = strings.TrimSpace(c.Type)
 	c.Target = strings.TrimSpace(c.Target)
 	c.Group = strings.TrimSpace(c.Group)
+	c.SNMPHost = strings.TrimSpace(c.SNMPHost)
 	if c.Interval == "" {
 		c.Interval = "30s"
 	}
@@ -203,7 +221,7 @@ func mapCheckWriteError(err error, name string) error {
 func ListChecks(ctx context.Context, pool *pgxpool.Pool) ([]Check, error) {
 	rows, err := pool.Query(ctx,
 		`SELECT id, name, type, target, grp, interval, timeout, expect_status,
-		        tls_skip_verify, private, position
+		        tls_skip_verify, private, snmp_enabled, snmp_host, position
 		 FROM checks ORDER BY position, id`)
 	if err != nil {
 		return nil, err
@@ -213,7 +231,8 @@ func ListChecks(ctx context.Context, pool *pgxpool.Pool) ([]Check, error) {
 	for rows.Next() {
 		var c Check
 		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Target, &c.Group, &c.Interval,
-			&c.Timeout, &c.ExpectStatus, &c.TLSSkipVerify, &c.Private, &c.Position); err != nil {
+			&c.Timeout, &c.ExpectStatus, &c.TLSSkipVerify, &c.Private,
+			&c.SNMPEnabled, &c.SNMPHost, &c.Position); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -231,15 +250,17 @@ func CreateCheck(ctx context.Context, pool *pgxpool.Pool, c Check) (Check, error
 	var out Check
 	err := pool.QueryRow(ctx, `
 		INSERT INTO checks (name, type, target, grp, interval, timeout,
-		                      expect_status, tls_skip_verify, private, position)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+		                      expect_status, tls_skip_verify, private,
+		                      snmp_enabled, snmp_host, position)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 			(SELECT COALESCE(MAX(position), -1) + 1 FROM checks))
 		RETURNING id, name, type, target, grp, interval, timeout, expect_status,
-			tls_skip_verify, private, position`,
+			tls_skip_verify, private, snmp_enabled, snmp_host, position`,
 		c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
-		c.ExpectStatus, c.TLSSkipVerify, c.Private,
+		c.ExpectStatus, c.TLSSkipVerify, c.Private, c.SNMPEnabled, c.SNMPHost,
 	).Scan(&out.ID, &out.Name, &out.Type, &out.Target, &out.Group, &out.Interval,
-		&out.Timeout, &out.ExpectStatus, &out.TLSSkipVerify, &out.Private, &out.Position)
+		&out.Timeout, &out.ExpectStatus, &out.TLSSkipVerify, &out.Private,
+		&out.SNMPEnabled, &out.SNMPHost, &out.Position)
 	if err != nil {
 		return Check{}, mapCheckWriteError(err, c.Name)
 	}
@@ -247,7 +268,7 @@ func CreateCheck(ctx context.Context, pool *pgxpool.Pool, c Check) (Check, error
 }
 
 // UpdateCheck changes one definition (name, type, target, group, interval,
-// timeout, expect status and the two flags). Position is not touched here —
+// timeout, expect status, the two flags and the SNMP switch and host). Position is not touched here —
 // reordering has its own route.
 func UpdateCheck(ctx context.Context, pool *pgxpool.Pool, id int64, c Check) error {
 	c = withCheckDefaults(c)
@@ -257,10 +278,11 @@ func UpdateCheck(ctx context.Context, pool *pgxpool.Pool, id int64, c Check) err
 	_, err := pool.Exec(ctx, `
 		UPDATE checks SET name = $1, type = $2, target = $3, grp = $4,
 		                  interval = $5, timeout = $6, expect_status = $7,
-		                  tls_skip_verify = $8, private = $9
-		WHERE id = $10`,
+		                  tls_skip_verify = $8, private = $9,
+		                  snmp_enabled = $10, snmp_host = $11
+		WHERE id = $12`,
 		c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
-		c.ExpectStatus, c.TLSSkipVerify, c.Private, id)
+		c.ExpectStatus, c.TLSSkipVerify, c.Private, c.SNMPEnabled, c.SNMPHost, id)
 	if err != nil {
 		return mapCheckWriteError(err, c.Name)
 	}
@@ -291,12 +313,12 @@ func SeedChecks(ctx context.Context, pool *pgxpool.Pool, checks []config.Check) 
 	for _, c := range checks {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO checks (name, type, target, grp, interval, timeout,
-				expect_status, tls_skip_verify, private, position)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+				expect_status, tls_skip_verify, private, snmp_enabled, snmp_host, position)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 				(SELECT COALESCE(MAX(position), -1) + 1 FROM checks))
 			ON CONFLICT (name) DO NOTHING`,
 			c.Name, c.Type, c.Target, c.Group, c.Interval, c.Timeout,
-			c.ExpectStatus, c.TLSSkipVerify, c.Private); err != nil {
+			c.ExpectStatus, c.TLSSkipVerify, c.Private, c.SNMPEnabled, c.SNMPHost); err != nil {
 			return fmt.Errorf("seed check %q: %w", c.Name, err)
 		}
 	}

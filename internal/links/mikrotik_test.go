@@ -54,7 +54,7 @@ func TestIndexRendersRouterPanels(t *testing.T) {
 		t.Errorf("wifi rows not sorted by name: TV box@%d mac@%d laptop@%d", tv, mac, laptop)
 	}
 	// The count is in the heading, not a tile (phase 7 owns tiles).
-	if !strings.Contains(body, "(3)") {
+	if !strings.Contains(body, `<span class="nc-muted">3</span>`) {
 		t.Error("wifi heading does not show the client count")
 	}
 	// The phase-7 chart slot stays a comment; the placeholder text is gone.

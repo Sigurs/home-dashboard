@@ -1,30 +1,31 @@
 {{/* Internet panel (PLAN.md §6): rendered inline AND at
      /fragment/internet. */}}
 {{define "internet"}}
-<h2>Internet</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-globe" aria-hidden="true"></span>Internet</h2>
 {{if not .Mikrotik}}
-<p class="muted">Router data unavailable.</p>
+<p class="nc-muted">Router data unavailable.</p>
 {{else if .Mikrotik.Unreachable}}
-<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+<p class="nc-alert" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
 {{else}}
 <p class="rate-row">
-	<span class="number" title="download rate">↓ {{.Mikrotik.Internet.RXText}} Mbit/s</span>
-	<span class="number" title="upload rate">↑ {{.Mikrotik.Internet.TXText}} Mbit/s</span>
-	<span class="muted">Public IP
+	<span class="rate" title="download rate"><span class="key key-rx"></span> ↓ <b class="nc-num">{{.Mikrotik.Internet.RXText}}</b> Mbit/s</span>
+	<span class="rate" title="upload rate"><span class="key key-tx"></span> ↑ <b class="nc-num">{{.Mikrotik.Internet.TXText}}</b> Mbit/s</span>
+	<span class="nc-muted">Public IP
 		{{/* Blurred until clicked (owner: privacy on a shared screen).
 		     app.js keeps the revealed state across the fragment swap.
 		     The IP text stays in the HTML — this is a visual hide, not
 		     a security boundary. */}}
-		<span class="number secret" data-reveal="{{.Mikrotik.Internet.PublicIP}}"
+		<span class="nc-num secret" data-reveal="{{.Mikrotik.Internet.PublicIP}}"
 			title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Mikrotik.Internet.PublicIP}}</span>
 	</span>
 </p>
-{{/* The 24 h WAN area chart (§6): rx cyan, tx magenta. Fewer than two
+{{/* The 24 h WAN area chart (§6): rx a cyan area, tx a magenta line; the
+     coloured squares above are its legend. Fewer than two
      wan_samples rows leave Chart empty. */}}
 {{if .Mikrotik.Internet.Chart}}
-<div class="wan-chart">{{.Mikrotik.Internet.Chart}}</div>
+{{.Mikrotik.Internet.Chart}}
 {{else}}
-<p class="muted">Not enough samples yet.</p>
+<p class="nc-muted">Not enough samples yet.</p>
 {{end}}
 {{end}}
 {{end}}

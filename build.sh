@@ -29,7 +29,8 @@ usage: ./build.sh <command>
   tidy   go mod tidy — the only command that writes to the project
   lint   gofmt -l and go vet in the golang container
   test   go test -race -count=1 ./... via the compose test profile
-  image  build the dashboard and mockapi images; fail if dashboard is >= 30 MB
+  image  build the dashboard, mockapi and snmpd images; fail if one of the
+         first two is >= 30 MB
   scan   trivy fs on the project + trivy image per built image (podman save,
          no socket); exit 1 on any CRITICAL/HIGH finding
   up     compose up -d --build
@@ -78,6 +79,8 @@ cmd_lint() {
 }
 
 cmd_test() {
+	# `run` does not rebuild a dependency's image, so build the agent first.
+	timeout 600 "$COMPOSE" build snmpd
 	timeout 600 "$COMPOSE" --profile test run --rm test
 }
 
@@ -103,6 +106,9 @@ cmd_image() {
 		echo "image is $size bytes, at or above the 30 MiB limit" >&2
 		exit 1
 	fi
+
+	# The snmpd test agent: never deployed, so it has no size budget.
+	"$CONTAINER" build --target snmpd -t "home-dashboard-snmpd:$(cat VERSION)" .
 }
 
 # --force-recreate: podman-compose 1.5 rebuilds the image with --build but
@@ -270,7 +276,8 @@ cmd_scan() {
 	local scratch image
 	scratch=$(mktemp -d)
 	trap "rm -rf '$scratch'" EXIT
-	for image in "home-dashboard:$version" "home-dashboard-mockapi:$version"; do
+	for image in "home-dashboard:$version" "home-dashboard-mockapi:$version" \
+		"home-dashboard-snmpd:$version"; do
 		echo "scan: image $image"
 		"$CONTAINER" save -o "$scratch/${image%%:*}.tar" "$image"
 		timeout 600 "$CONTAINER" run --rm "${mounts[@]}" -v "$scratch:/scan:ro" \

@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
 
@@ -167,7 +168,8 @@ type checkRun struct {
 func sameDef(a, b store.Check) bool {
 	return a.Target == b.Target && a.Type == b.Type &&
 		a.Interval == b.Interval && a.Timeout == b.Timeout &&
-		a.ExpectStatus == b.ExpectStatus && a.TLSSkipVerify == b.TLSSkipVerify
+		a.ExpectStatus == b.ExpectStatus && a.TLSSkipVerify == b.TLSSkipVerify &&
+		a.SNMPEnabled == b.SNMPEnabled && a.SNMPHost == b.SNMPHost
 }
 
 // Start runs the check reconciler until ctx — the server's shared shutdown
@@ -181,16 +183,17 @@ func sameDef(a, b store.Check) bool {
 // (one SELECT plus a map diff). Each check fires immediately, then once per
 // its interval — the same run/store/log behavior as before, now per check
 // with its own child context so a removed or edited check's in-flight run
-// stops at its next context observation.
-func Start(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}) {
-	go reconcileLoop(ctx, pool, reload)
+// stops at its next context observation. creds are the SNMP credentials for
+// the checks that have SNMP switched on.
+func Start(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}, creds config.SNMP) {
+	go reconcileLoop(ctx, pool, reload, creds)
 }
 
-func reconcileLoop(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}) {
+func reconcileLoop(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}, creds config.SNMP) {
 	running := map[string]*checkRun{}
 	safety := time.NewTicker(safetyReconcileInterval)
 	defer safety.Stop()
-	reconcile(ctx, pool, running)
+	reconcile(ctx, pool, creds, running)
 	for {
 		select {
 		case <-ctx.Done():
@@ -198,16 +201,16 @@ func reconcileLoop(ctx context.Context, pool *pgxpool.Pool, reload chan struct{}
 			// parent stops every check goroutine; nothing to clean up.
 			return
 		case <-reload:
-			reconcile(ctx, pool, running)
+			reconcile(ctx, pool, creds, running)
 		case <-safety.C:
-			reconcile(ctx, pool, running)
+			reconcile(ctx, pool, creds, running)
 		}
 	}
 }
 
 // reconcile syncs the running map against the stored check list: start
 // missing names, cancel removed or edited ones, restart the edited ones.
-func reconcile(ctx context.Context, pool *pgxpool.Pool, running map[string]*checkRun) {
+func reconcile(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, running map[string]*checkRun) {
 	stored, err := store.ListChecks(ctx, pool)
 	if err != nil {
 		// A cancelled context is the expected failure (shutdown); anything
@@ -235,13 +238,13 @@ func reconcile(ctx context.Context, pool *pgxpool.Pool, running map[string]*chec
 		}
 		child, cancel := context.WithCancel(ctx)
 		running[c.Name] = &checkRun{cancel: cancel, check: c}
-		go runLoop(child, pool, c)
+		go runLoop(child, pool, creds, c)
 	}
 }
 
 // runLoop is one check's goroutine: fire immediately, then once per the
 // check's interval, until its child context is cancelled.
-func runLoop(ctx context.Context, pool *pgxpool.Pool, c store.Check) {
+func runLoop(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, c store.Check) {
 	interval, err := time.ParseDuration(c.Interval)
 	if err != nil {
 		slog.Error("check", "name", c.Name, "err", err)
@@ -255,7 +258,7 @@ func runLoop(ctx context.Context, pool *pgxpool.Pool, c store.Check) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		runAndStore(ctx, pool, c, timeout)
+		runAndStore(ctx, pool, creds, c, timeout)
 		select {
 		case <-ctx.Done():
 			return
@@ -265,10 +268,16 @@ func runLoop(ctx context.Context, pool *pgxpool.Pool, c store.Check) {
 }
 
 // runAndStore performs one check, inserts its result row and logs one line
-// (PLAN.md §6 cross-cutting: name, ok, latency, error).
-func runAndStore(ctx context.Context, pool *pgxpool.Pool, c store.Check, timeout time.Duration) {
+// (PLAN.md §6 cross-cutting: name, ok, latency, error). With SNMP switched
+// on it also reads the host's metrics, after the check and whatever its
+// outcome; they share the row and the log line but never change ok/latency.
+func runAndStore(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, c store.Check, timeout time.Duration) {
 	r := run(ctx, c, timeout)
 	latencyMS := int(r.latency.Milliseconds())
+	var m metrics
+	if c.SNMPEnabled {
+		m = readMetrics(ctx, creds, c.SNMPHost, timeout)
+	}
 
 	err := store.InsertCheckResult(ctx, pool, store.CheckResult{
 		Name:          c.Name,
@@ -277,6 +286,12 @@ func runAndStore(ctx context.Context, pool *pgxpool.Pool, c store.Check, timeout
 		LatencyMS:     latencyMS,
 		Detail:        r.detail,
 		CertExpiresAt: r.certExpiry,
+		CPUPct:        m.cpu,
+		MemPct:        m.mem,
+		DiskPct:       m.disk,
+		DiskName:      m.diskName,
+		DiskDetail:    m.diskDetail,
+		MetricsError:  m.err,
 	})
 	if err != nil {
 		// A cancelled context (shutdown) is the expected failure here.
@@ -286,9 +301,16 @@ func runAndStore(ctx context.Context, pool *pgxpool.Pool, c store.Check, timeout
 		return
 	}
 
+	attrs := []any{"name", c.Name, "ok", r.ok, "latency_ms", latencyMS}
+	if !r.ok {
+		attrs = append(attrs, "err", r.detail)
+	}
+	if c.SNMPEnabled {
+		attrs = append(attrs, m.logAttrs(c.SNMPHost)...)
+	}
 	if r.ok {
-		slog.Info("check", "name", c.Name, "ok", true, "latency_ms", latencyMS)
+		slog.Info("check", attrs...)
 	} else {
-		slog.Warn("check", "name", c.Name, "ok", false, "latency_ms", latencyMS, "err", r.detail)
+		slog.Warn("check", attrs...)
 	}
 }

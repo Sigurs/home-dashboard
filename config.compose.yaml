@@ -22,9 +22,16 @@ mikrotik:
   wan_interface: "ether1"
   wifi_source: "wifi"
   poll_interval: "5s"
+# The snmpd test agent's dummy credentials (they protect nothing).
+snmp:
+  username: "dashboard"
+  auth_passphrase: "dummy-auth-pass"
+  priv_passphrase: "dummy-priv-pass"
 # Local checks (PLAN.md §6): the tcp check exercises the tcp checker against
 # the db service, the http check the http checker against this dashboard's
-# own /healthz. Both are up, which keeps `./build.sh up` healthy.
+# own /healthz. Both are up, which keeps `./build.sh up` healthy. The last one
+# also shows the metrics of the snmpd test agent.
 checks:
   - {name: "Database", type: tcp, target: "db:5432", group: "local"}
   - {name: "Dashboard health", type: http, target: "http://127.0.0.1:8080/healthz", expect_status: 200, group: "local"}
+  - {name: "SNMP demo", type: tcp, target: "db:5432", group: "local", snmp_enabled: true, snmp_host: "snmpd:1161"}

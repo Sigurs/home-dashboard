@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,6 +45,18 @@ type CheckStatus struct {
 	Timeout       string
 	ExpectStatus  int
 	TLSSkipVerify bool
+	SNMPEnabled   bool
+	SNMPHost      string
+	Metrics       []Metric // the second line; nil when SNMP is off, not read yet or failed
+	MetricsText   string   // shown in its place when the latest read failed
+	MetricsDetail string   // the line's tooltip: every disk, or why the read failed
+}
+
+// Metric is one labelled percentage. Percent is nil when the host did not
+// report it.
+type Metric struct {
+	Label   string
+	Percent *int
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -110,9 +123,27 @@ func UnknownPanel(checks []config.Check) []CheckGroup {
 			Name: c.Name, Type: c.Type, Target: c.Target, Group: c.Group,
 			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
 			TLSSkipVerify: c.TLSSkipVerify, Private: c.Private,
+			SNMPEnabled: c.SNMPEnabled, SNMPHost: c.SNMPHost,
 		})
 	}
 	return panelFrom(stored, nil, nil, nil)
+}
+
+// setMetrics fills in the check's metrics line: the values, or a message when
+// the read failed. It stays empty when the result holds no SNMP read at all
+// (SNMP was switched on after that run).
+func (st *CheckStatus) setMetrics(r store.CheckResult) {
+	switch {
+	case r.MetricsError == errNoCredentials:
+		// A setup mistake rather than a host problem: say it openly.
+		st.MetricsText, st.MetricsDetail = "Metrics unavailable: "+r.MetricsError, r.MetricsError
+	case r.MetricsError != "":
+		st.MetricsText, st.MetricsDetail = "Metrics unavailable", r.MetricsError
+	case r.CPUPct != nil || r.MemPct != nil || r.DiskPct != nil:
+		disk := strings.TrimSpace("Disk " + r.DiskName)
+		st.Metrics = []Metric{{"CPU", r.CPUPct}, {"RAM", r.MemPct}, {disk, r.DiskPct}}
+		st.MetricsDetail = r.DiskDetail
+	}
 }
 
 // panelFrom groups the checks and fills in their status from the latest
@@ -131,12 +162,16 @@ func panelFrom(checks []store.Check, latest map[string]store.CheckResult, uptime
 			ID: c.ID, Type: c.Type, Target: c.Target, Group: c.Group,
 			Interval: c.Interval, Timeout: c.Timeout, ExpectStatus: c.ExpectStatus,
 			TLSSkipVerify: c.TLSSkipVerify,
+			SNMPEnabled:   c.SNMPEnabled, SNMPHost: c.SNMPHost,
 		}
 		if r, ok := latest[c.Name]; ok {
 			st.Status = classify(r.OK,
 				time.Duration(r.LatencyMS)*time.Millisecond, r.CertExpiresAt, now, SlowThreshold)
 			st.LatencyText = fmt.Sprintf("%d ms", r.LatencyMS)
 			st.Detail = r.Detail
+			if c.SNMPEnabled {
+				st.setMetrics(r)
+			}
 		}
 		if pct, ok := uptime[c.Name]; ok {
 			st.UptimeText = fmt.Sprintf("%.1f%%", pct)

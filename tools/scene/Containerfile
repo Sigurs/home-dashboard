@@ -1,0 +1,7 @@
+# Draws the background scene; never deployed. Uses the Go image the project
+# already pins, because it is Debian and saves a second base image.
+FROM docker.io/library/golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c
+RUN apt-get -qq update && apt-get -qq install -y --no-install-recommends python3-numpy python3-pil && rm -rf /var/lib/apt/lists/*
+ENV PYTHONDONTWRITEBYTECODE=1
+USER 65532
+ENTRYPOINT ["python3", "/scene/scene.py", "/out"]

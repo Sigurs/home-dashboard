@@ -1,34 +1,34 @@
 {{/* Electricity panel (PLAN.md §6): rendered inline AND at
      /fragment/electricity. */}}
 {{define "electricity"}}
-<h2>Electricity</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-bolt" aria-hidden="true"></span>Electricity</h2>
 {{/* The panel degrades instead of failing the page (§6): a nil
      panel means the query failed (logged server-side), no data
      means the fetcher has nothing yet. */}}
 {{if not .Electricity}}
-<p class="muted">Price data unavailable.</p>
+<p class="nc-muted">Price data unavailable.</p>
 {{else if not .Electricity.HasData}}
-<p class="muted">No data.</p>
+<p class="nc-muted">No data.</p>
 {{else}}
 <div class="price-row">
 	{{if .Electricity.Current}}
 	{{/* §6: two decimals shown, three in the tooltip; the text
 	     label always accompanies the colour. */}}
-	<span class="price number {{.Electricity.Current.Class}}"
+	<span class="price nc-num {{.Electricity.Current.Class}}"
 		title="{{.Electricity.Current.Precise}} c/kWh incl. VAT and margin">{{.Electricity.Current.Text}}</span>
-	<span class="price-label">c/kWh · {{.Electricity.Current.Label}}</span>
+	<span>c/kWh · {{.Electricity.Current.Label}}</span>
 	{{else}}
-	<span class="price number muted">—</span>
-	<span class="price-label muted">no price for the current slot</span>
+	<span class="price nc-num nc-muted">—</span>
+	<span class="nc-muted">no price for the current slot</span>
 	{{end}}
 	{{if .Electricity.Stale}}
-	<span class="stale" title="Stored prices cover less than the next 2 hours — the fetcher may be failing.">stale</span>
+	<span class="nc-tag stale" title="Stored prices cover less than the next 2 hours — the fetcher may be failing.">stale</span>
 	{{end}}
 </div>
-<p class="muted today-stats">Today
-	<span class="number" title="average">avg {{.Electricity.TodayAvg}}</span>
-	<span class="number" title="minimum">min {{.Electricity.TodayMin}}</span>
-	<span class="number" title="maximum">max {{.Electricity.TodayMax}}</span>
+<p class="nc-muted today-stats">Today
+	<span class="nc-num" title="average">avg {{.Electricity.TodayAvg}}</span>
+	<span class="nc-num" title="minimum">min {{.Electricity.TodayMin}}</span>
+	<span class="nc-num" title="maximum">max {{.Electricity.TodayMax}}</span>
 	c/kWh</p>
 {{.Electricity.Chart}}
 <table class="windows">
@@ -36,11 +36,11 @@
 	<tr>
 		<td>Cheapest {{.Duration}}</td>
 		{{if .Found}}
-		<td class="number">{{.StartText}} – {{.EndText}}</td>
-		<td class="number {{.Avg.Class}}" title="{{.Avg.Precise}} c/kWh incl. VAT and margin">{{.Avg.Text}}
-			<span class="muted">· {{.Avg.Label}}</span></td>
+		<td class="nc-num">{{.StartText}} – {{.EndText}}</td>
+		<td class="nc-num {{.Avg.Class}}" title="{{.Avg.Precise}} c/kWh incl. VAT and margin">{{.Avg.Text}}
+			<span class="nc-muted">· {{.Avg.Label}}</span></td>
 		{{else}}
-		<td class="muted" colspan="2">—</td>
+		<td class="nc-muted" colspan="2">—</td>
 		{{end}}
 	</tr>
 	{{end}}

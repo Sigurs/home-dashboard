@@ -111,7 +111,7 @@ func run(configPath string) {
 
 	// The check reconciler shares the same context: cancelling ctx on
 	// SIGTERM stops it and every check goroutine (§6).
-	checks.Start(ctx, pool, reload)
+	checks.Start(ctx, pool, reload, cfg.SNMP)
 
 	// The price fetcher shares the same context: cancelling ctx on SIGTERM
 	// stops it between fetch cycles (§6).

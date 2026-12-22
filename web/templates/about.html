@@ -11,26 +11,28 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>About — Home dashboard</title>
+	<link rel="stylesheet" href="/static/night-city/night-city.css">
 	<link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="about-page">
-	<header class="topbar">
+<body class="nc about-page">
+	<header class="nc-topbar">
+		<span class="nc-icon nc-icon-city nc-icon-l" aria-hidden="true"></span>
 		<h1>Home dashboard</h1>
-		<p class="version">version <span class="number">{{.Version}}</span></p>
+		<p class="nc-muted">version <span class="nc-num">{{.Version}}</span></p>
 	</header>
 
 	<main>
-		<section class="panel licenses" aria-label="Third-party licenses">
-			<h2>Licenses</h2>
+		<section class="nc-panel" aria-label="Third-party licenses">
+			<h2 class="nc-title"><span class="nc-icon nc-icon-book" aria-hidden="true"></span>Licenses</h2>
 			{{if .Licenses}}
-			<ul class="license-list">
+			<ul class="nc-list">
 				{{range .Licenses}}
 				<li>
 					<details class="license">
 						<summary>
 							<span class="license-module">{{.Module}}</span>
-							{{if .Version}}<span class="license-version number">{{.Version}}</span>{{end}}
-							<span class="license-name muted">{{if .LicenseName}}{{.LicenseName}}{{else}}no license file{{end}}</span>
+							{{if .Version}}<span class="license-version nc-num">{{.Version}}</span>{{end}}
+							<span class="license-name nc-muted">{{if .LicenseName}}{{.LicenseName}}{{else}}no license file{{end}}</span>
 						</summary>
 						<pre class="license-text">{{if .Text}}{{.Text}}{{else}}This module ships no license file.{{end}}</pre>
 					</details>
@@ -38,9 +40,9 @@
 				{{end}}
 			</ul>
 			{{else}}
-			<p class="muted">licenses unavailable</p>
+			<p class="nc-muted">licenses unavailable</p>
 			{{end}}
-			<p><a href="/">← Back to the dashboard</a></p>
+			<p class="back"><a href="/">← Back to the dashboard</a></p>
 		</section>
 	</main>
 </body>

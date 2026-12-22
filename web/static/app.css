@@ -1,1242 +1,376 @@
-/* Tokyo Night theme (PLAN.md §8).
- *
- * All colours live in the :root custom properties below; the rest of the
- * stylesheet may only use var(--…) references, never raw colour literals.
- */
-:root {
-	--bg: #1a1b26;
-	--bg-dark: #16161e;
-	--bg-hl: #292e42;
-	--border: #414868;
-	--fg: #c0caf5;
-	--fg-dim: #a9b1d6;
-	--comment: #565f89;
-	--blue: #7aa2f7;
-	--cyan: #7dcfff;
-	--green: #9ece6a;
-	--yellow: #e0af68;
-	--orange: #ff9e64;
-	--red: #f7768e;
-	--magenta: #bb9af7;
-	--teal: #73daca;
+/* The dashboard's own layout and parts. Colours, controls, panels and icons
+ * come from night-city/night-city.css, which sits in a cascade layer, so every
+ * rule here wins over it. No colour literals: use the theme's --nc-* values. */
 
-	/* Native form chrome (the date-picker, select menus) renders dark
-	   to match the theme. */
-	color-scheme: dark;
-
-	/* Glass layers (owner request: transparency — Tokyo Night as
-	   inspiration, not law; see NOTES.md). The rgba values are the palette
-	   colours above with alpha added, so the look stays on-palette. They
-	   live in :root like every other colour (TestTheme). */
-	--glass: rgba(22, 22, 30, 0.55);
-	--glass-hl: rgba(41, 46, 66, 0.7);
-	--glass-border: rgba(65, 72, 104, 0.55);
-	--glass-tile: rgba(41, 46, 66, 0.45);
-	--blur: 14px;
-	--bg-grad:
-		radial-gradient(60rem 40rem at 0% 0%, rgba(122, 162, 247, 0.09), transparent 65%),
-		radial-gradient(55rem 40rem at 100% 100%, rgba(187, 154, 247, 0.09), transparent 65%),
-		var(--bg);
-}
-
-body {
-	margin: 0;
-	padding: 1.25rem;
-	background: var(--bg-grad);
-	color: var(--fg);
-	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-}
-
-/* Links: quiet by default (owner does not like the underlined blue, and
-   no underline on hover either), cyan on hover and keyboard focus. */
-a {
-	color: var(--fg-dim);
-	text-decoration: none;
-}
-
-a:hover,
-a:focus-visible {
-	color: var(--cyan);
-}
-
-/* Buttons: the app had no button styling, so every <button> rendered as
-   the browser's default light-grey 3-D box against the dark glass theme
-   (owner: the todos Add, 🗑 delete and Save buttons "do not fit the
-   style"). One quiet base style covers every form button — add rows,
-   the popover Save/Add/Import buttons, the device Acknowledge button;
-   the small icon buttons in the todo rows use the flatter variant
-   further down. */
-button {
-	cursor: pointer;
-	font: inherit;
-	background: var(--bg-hl);
-	color: var(--fg);
-	border: 1px solid var(--border);
-	border-radius: 4px;
-	padding: 0.25rem 0.6rem;
-}
-
-button:hover,
-button:focus-visible {
-	border-color: var(--cyan);
-	color: var(--cyan);
-}
-
-/* Slim dark scrollbars (owner: the browser defaults looked ugly against
-   the dark glass theme). scrollbar-* is Firefox, the ::-webkit-* rules
-   cover Chrome/Safari. */
-* {
-	scrollbar-width: thin;
-	scrollbar-color: var(--border) transparent;
-}
-
-*::-webkit-scrollbar {
-	width: 8px;
-	height: 8px;
-}
-
-*::-webkit-scrollbar-track {
-	background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-	background: var(--border);
-	border-radius: 4px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-	background: var(--comment);
-}
-
-h1,
-h2,
-h3 {
-	color: var(--magenta);
-}
-
-.muted {
-	color: var(--comment);
-}
-
-/* Panels: translucent glass over the page gradient (owner request:
-   transparency), 1 px border, 8 px radius; highlight on hover. */
-.panel {
-	background: var(--glass);
-	-webkit-backdrop-filter: blur(var(--blur));
-	backdrop-filter: blur(var(--blur));
-	border: 1px solid var(--glass-border);
-	border-radius: 8px;
-	padding: 0.75rem 1.25rem;
-	max-width: 40rem;
-}
-
-.panel:hover {
-	background: var(--glass-hl);
-}
-
-/* Numbers (prices, rates, latencies) use a monospace font. */
-.number {
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-/* --- top bar (PLAN.md §7) ------------------------------------------------ */
-
-.topbar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 1rem;
-	justify-content: space-between;
-	flex-shrink: 0;
-	background: var(--glass);
-	-webkit-backdrop-filter: blur(var(--blur));
-	backdrop-filter: blur(var(--blur));
-	border: 1px solid var(--glass-border);
-	border-radius: 8px;
-	padding: 0.5rem 1rem;
-	margin-bottom: 1rem;
-}
-
-.topbar nav {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-}
-
-.chips {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem;
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
-.chip {
-	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	padding: 0.25rem 0.75rem;
-	position: relative;
-}
-
-/* Whole-pill clickability (owner): the link's stretched overlay covers
-   the pill, so a click anywhere follows the link. In edit mode the
-   overlay becomes click-through so the drag handle, ✎ and 🗑 keep
-   working; the title text link itself stays live either way. */
-.chip > a::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-}
-
-body:has(#edit-toggle:checked) .chip > a::after,
-body.editing .chip > a::after {
-	pointer-events: none;
-}
-
-.chip:hover,
-.bookmark:hover {
-	background: var(--bg-hl);
-}
-
-.topbar-right {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-}
-
-#search {
-	background: var(--bg);
-	color: var(--fg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 0.35rem 0.6rem;
-	min-width: 12rem;
-}
-
-.icon-btn {
-	cursor: pointer;
-	user-select: none;
-	font-size: 1.1rem;
-}
-
-.icon-btn.muted {
-	cursor: default;
-}
-
-.visually-hidden {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
-.drag-handle {
-	cursor: grab;
-	color: var(--comment);
-}
-
-.item-edit {
-	display: inline-block;
-}
-
-.item-edit summary {
-	cursor: pointer;
-	list-style: none;
-}
-
-/* Edit forms open as popovers anchored to their trigger (owner: edit
-   mode must not inflate rows or change the layout). The trigger's
-   element is position:relative; the form floats below it. */
-.item-edit,
-.add-new {
-	position: relative;
-}
-
-.item-edit form {
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 0.5rem;
-	min-width: 14rem;
-	position: absolute;
-	top: calc(100% + 0.3rem);
-	left: 0;
-	z-index: 30;
-}
-
-.item-edit input,
-.add-new input,
-.add-group input,
-.todo-add input,
-.item-edit select,
-.add-new select,
-.todo-add select {
-	background: var(--bg-dark);
-	color: var(--fg);
-	border: 1px solid var(--border);
-	border-radius: 4px;
-	padding: 0.25rem 0.4rem;
-}
-
-/* --- bookmarks grid (§7: groups as columns, one column under 800 px) ----
-   auto-fit, not auto-fill (owner: an empty track read as a phantom
-   column next to the single group): empty tracks collapse, so one
-   group spans the column; with several groups the layout is the same
-   as auto-fill. */
-
+/* --- page grid -------------------------------------------------------------
+   Owner: a dashboard that fits the window. Above 800 px the page is as tall as
+   the window, three equal columns (two up to 1100 px) hold cards as tall as
+   their content, and only the main area scrolls when that is not enough. Edit mode keeps the
+   layout: its controls appear in place and its forms open as popovers. Narrow
+   screens stack everything. */
+main,
+.left-col,
 .groups-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-	gap: 1rem;
-	align-items: start;
-}
-
-.group .panel,
-section.panel.group {
-	max-width: none;
-}
-
-.group h2 {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem;
-	font-size: 1.1rem;
-	margin-top: 0;
-}
-
-.group-actions {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-}
-
-.bookmarks {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 0.4rem;
-}
-
-.bookmark {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.5rem;
-	border-radius: 6px;
-	padding: 0.3rem 0.4rem;
-}
-
-.bookmark .description {
-	margin: 0.1rem 0 0;
-	font-size: 0.85rem;
-}
-
-.bookmark-actions {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	margin-left: auto;
-}
-
-/* The add-new triggers are a "+" disclosure; their forms are popovers
-   like the item-edit ones, so the chip row and the bookmark lists keep
-   their normal height in edit mode. */
-.add-new summary {
-	cursor: pointer;
-	list-style: none;
-	font-size: 1.1rem;
-	color: var(--fg-dim);
-}
-
-.add-new form {
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 0.5rem;
-	min-width: 14rem;
-	position: absolute;
-	top: calc(100% + 0.3rem);
-	left: 0;
-	z-index: 30;
-}
-
-/* The add-group form stays a single compact row under the groups. */
-.add-group {
-	display: flex;
-	gap: 0.3rem;
-	margin-top: 0.5rem;
-}
-
-.add-group input {
-	flex: 1;
-}
-
-/* --- todos panel (owner request) -------------------------------------------
-   The rows follow the bookmark idiom: drag handle, done toggle, title,
-   due date with urgency colour, priority badge, edit and delete — all of
-   them visible outside edit mode (owner revision: the panel is
-   self-contained, the global ✎ toggle changes nothing in it). The
-   completed list is hidden by default behind the #show-completed
-   checkbox — the project's :has() idiom, no JS — and that disclosure is
-   the only reveal path. */
-
-.todos-list,
-.todos-completed {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 0.4rem;
-}
-
-.todo {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	border-radius: 6px;
-	padding: 0.3rem 0.4rem;
-}
-
-.todo-title {
-	flex: 1;
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-
-.todo-done {
-	display: inline-flex;
-}
-
-/* The done toggle (✓/↺) and the row icon buttons (🗑) are visible in
-   normal mode, so they get a quiet on-palette variant instead of the
-   base button style. */
-.todo-done button,
-.todo-actions button {
-	cursor: pointer;
-	font-size: 0.9rem;
-	line-height: 1;
-	background: none;
-	border: 1px solid var(--border);
-	color: var(--fg-dim);
-	border-radius: 4px;
-	padding: 0.15rem 0.35rem;
-}
-
-.todo-done button:hover,
-.todo-done button:focus-visible,
-.todo-actions button:hover,
-.todo-actions button:focus-visible {
-	border-color: var(--cyan);
-	color: var(--cyan);
-}
-
-.todo-actions {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	margin-left: auto;
-}
-
-/* Due-date urgency (fixed thresholds, owner request): red = overdue or
-   due today, yellow = within the next 3 days, green = further out;
-   no due date or done renders neutral. */
-.due {
-	font-size: 0.85rem;
-	color: var(--fg-dim);
-}
-
-.due-red { color: var(--red); }
-.due-yellow { color: var(--yellow); }
-.due-green { color: var(--green); }
-
-/* Priority badges: text badges on the existing palette — high orange,
-   medium blue, low muted; red/yellow/green stay reserved for urgency
-   (design.md Decision 7). */
-.todo-prio {
-	font-size: 0.75rem;
-	border: 1px solid currentColor;
-	border-radius: 4px;
-	padding: 0 0.3rem;
-}
-
-.prio-high { color: var(--orange); }
-.prio-medium { color: var(--blue); }
-.prio-low { color: var(--fg-dim); }
-
-/* Completed todos: hidden by default; the disclosure checkbox reveals
-   them — the only reveal path (owner revision: every per-item control
-   works outside edit mode, so the old edit-mode reveal is gone). CSS
-   only — a closed <details> could not be forced open without JS, hence
-   the checkbox pattern. */
-.todos-completed {
-	display: none;
-}
-
-body:has(#show-completed:checked) .todos-completed {
-	display: flex;
-}
-
-.todo-completed-toggle {
-	cursor: pointer;
-	color: var(--fg-dim);
-	font-size: 0.9rem;
-	user-select: none;
-}
-
-.todo.done {
-	color: var(--fg-dim);
-}
-
-.todo.done .todo-title {
-	text-decoration: line-through;
-}
-
-/* The quick-add row (owner revision: add without edit mode) is one slim
-   row under the heading — the .add-group idiom. */
-.todo-add {
-	display: flex;
-	gap: 0.3rem;
-	margin: 0 0 0.5rem;
-}
-
-.todo-add input[name="title"] {
-	flex: 1;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--nc-gap);
 	min-width: 0;
 }
 
-/* Export/import: a popover in the top bar (was a full panel that only
-   existed in edit mode — the owner's "layout changes completely"
-   complaint). */
-.topbar-data {
-	position: relative;
-}
-
-.topbar-data summary {
-	list-style: none;
-}
-
-.topbar-data .popover {
-	position: absolute;
-	top: calc(100% + 0.4rem);
-	right: 0;
-	z-index: 30;
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	padding: 0.75rem;
-	min-width: 18rem;
-}
-
-.topbar-data textarea {
-	width: 100%;
-	background: var(--bg-dark);
-	color: var(--fg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-/* --- summary tiles (§7): the at-a-glance row above the panels -------------- */
+.nc-topbar,
+body > .nc-alert { margin-bottom: var(--nc-gap); }
 
 .tiles {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 1rem;
-	margin-bottom: 1.5rem;
-}
-
-.tile {
-	display: flex;
-	align-items: center;
-	gap: 0.6rem;
-	background: var(--glass-tile);
-	-webkit-backdrop-filter: blur(var(--blur));
-	backdrop-filter: blur(var(--blur));
-	border: 1px solid var(--glass-border);
-	border-radius: 8px;
-	padding: 0.5rem 0.9rem;
-	min-width: 10rem;
-}
-
-.tile-icon {
-	font-size: 1.2rem;
-}
-
-.tile-value {
-	font-size: 1.05rem;
-}
-
-.tile-sub {
-	color: var(--fg-dim);
-	font-size: 0.8rem;
-}
-
-/* Colour classes ride on the value: the price's classification (like the
-   panel's) and the checks tile's "down" — a failing check is RED (§6),
-   never green. */
-.tile.cheap .tile-value { color: var(--green); }
-.tile.down .tile-value { color: var(--red); }
-.tile.normal .tile-value { color: var(--yellow); }
-.tile.expensive .tile-value { color: var(--red); }
-.tile.negative .tile-value { color: var(--cyan); }
-
-/* --- status checks panel (§6/§7) ------------------------------------------ */
-
-.status-checks {
-	margin-top: 1.5rem;
-}
-
-.status-checks h2 {
-	margin-top: 0;
-}
-
-.check-group h3 {
-	font-size: 0.95rem;
-	margin: 0.75rem 0 0.25rem;
-}
-
-.check-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 0.25rem;
-}
-
-.check {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	border-radius: 6px;
-	padding: 0.2rem 0.4rem;
-}
-
-.check:hover {
-	background: var(--bg-hl);
-}
-
-.check-name {
-	flex: 1;
-}
-
-.check-metric {
-	color: var(--fg-dim);
-	font-size: 0.85rem;
-}
-
-/* Edit-mode controls in the check rows (db-backed-checks): the actions
-   sit right-aligned like the bookmark ones; the two booleans are compact
-   inline labels inside the edit popover. */
-.check-actions {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	margin-left: auto;
-}
-
-.check-flag {
-	display: flex;
-	align-items: center;
-	gap: 0.3rem;
-	color: var(--fg-dim);
-	font-size: 0.85rem;
-}
-
-/* Status dots (§6): green up, red down, yellow warn, grey unknown. */
-.dot {
-	width: 0.7rem;
-	height: 0.7rem;
-	flex-shrink: 0;
-	border-radius: 50%;
-	background: var(--comment);
-}
-
-.dot.up { background: var(--green); }
-.dot.down { background: var(--red); }
-.dot.warn { background: var(--yellow); }
-
-/* Latency sparkline (§6): fills the row's reserved slot. The SVGDoc class
-   "chart" says width 100%; here the row pins it small so the metrics never
-   shift. */
-.check svg {
-	width: 4rem;
-	height: auto;
-	flex-shrink: 0;
-	display: block;
-}
-
-.spark {
-	fill: none;
-	stroke: var(--blue);
-	stroke-width: 1.5;
-}
-
-/* --- electricity panel (§6/§7) -------------------------------------------- */
-
-.electricity {
-	margin-top: 1.5rem;
-}
-
-.electricity h2 {
-	margin-top: 0;
-}
-
-.price-row {
-	display: flex;
-	align-items: baseline;
-	gap: 0.5rem;
-	flex-wrap: wrap;
-}
-
-.price {
-	font-size: 2.2rem;
-	font-weight: 700;
-	line-height: 1.1;
-}
-
-/* Price classes (§6/§8): the colour always appears next to a text label
- * (rendered by the template), so colour-blind readers lose nothing. */
-.cheap { color: var(--green); }
-.normal { color: var(--yellow); }
-.expensive { color: var(--red); }
-.negative { color: var(--cyan); }
-
-.stale {
-	color: var(--yellow);
-	border: 1px solid var(--yellow);
-	border-radius: 999px;
-	padding: 0 0.5rem;
-	font-size: 0.8rem;
-}
-
-.today-stats {
-	margin: 0.25rem 0 0.5rem;
-	display: flex;
-	gap: 0.75rem;
-}
-
-/* The SVG scales with its container (viewBox set by web.SVGDoc). The
-   max-height cap keeps wide-but-short viewports from growing the chart
-   (and the panel's content) until the panel scrolls; SVGDoc renders
-   preserveAspectRatio="none" so a capped chart fills the width instead
-   of letterboxing. */
-.chart {
-	width: 100%;
-	height: auto;
-	max-height: 6rem;
-	display: block;
-}
-
-.bar.cheap { fill: var(--green); }
-.bar.normal { fill: var(--yellow); }
-.bar.expensive { fill: var(--red); }
-.bar.negative { fill: var(--cyan); }
-
-/* Transparent full-height hover target per price slot; its data-tip
-   attribute feeds the floating .chart-tip tooltip (app.js).
-   pointer-events all so the unpainted rect still receives the pointer. */
-.bar-hit {
-	fill: none;
-	pointer-events: all;
-	cursor: crosshair;
-}
-
-/* The chart's hover tooltip: instant, cursor-following, themed. Lives
-   in <body> so the panel's 60 s fragment swap cannot destroy it;
-   pointer-events none so it never blocks the mousemove it follows. */
-.chart-tip {
-	position: fixed;
-	z-index: 40;
-	background: var(--bg-dark);
-	color: var(--fg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 0.25rem 0.5rem;
-	font-size: 0.85rem;
-	white-space: nowrap;
-	pointer-events: none;
-}
-
-.midnight-line { stroke: var(--comment); stroke-width: 1; }
-/* The slot containing "now" (owner: the current time should stand out):
-   a translucent magenta column band plus a solid magenta line. Magenta
-   is unused by the price-class colours (green/yellow/red/cyan), so it
-   reads as "now" rather than as a price category. */
-.now-band { fill: var(--magenta); fill-opacity: 0.15; }
-.now-line { stroke: var(--magenta); stroke-width: 1.5; }
-
-.windows {
-	border-collapse: collapse;
-	margin-top: 0.5rem;
-}
-
-.windows td {
-	padding: 0.1rem 1rem 0.1rem 0;
-	font-size: 0.9rem;
-}
-
-/* --- router panels (§6/§7): internet, wifi, health, new devices ----------- */
-
-.router-internet,
-.router-wifi,
-.router-health,
-.router-devices {
-	margin-top: 1.5rem;
-}
-
-.router-internet h2,
-.router-wifi h2,
-.router-health h2,
-.router-devices h2 {
-	margin-top: 0;
-}
-
-.rate-row {
-	display: flex;
-	align-items: baseline;
-	gap: 1rem;
-	flex-wrap: wrap;
-	margin: 0;
-}
-
-/* The 24 h WAN area chart (§6): rx cyan, tx magenta. SVG fill cannot use
-   var(), hence classes (the electricity-bar precedent). The fill-opacity
-   keeps the overlap of the two areas readable. */
-.area-rx { fill: var(--cyan); fill-opacity: 0.35; }
-.area-tx { fill: var(--magenta); fill-opacity: 0.35; }
-
-.wifi-table {
-	border-collapse: collapse;
-	width: 100%;
-	font-size: 0.9rem;
-}
-
-/* Safety valve for narrow dashboard columns: the table scrolls
-   horizontally instead of bleeding into the neighbouring panel (the
-   wifi panel holds no popovers, so this clips nothing). */
-.router-wifi {
-	overflow-x: auto;
-}
-
-.wifi-table th {
-	text-align: left;
-	color: var(--fg-dim);
-	font-weight: 600;
-	border-bottom: 1px solid var(--border);
-	padding: 0.15rem 1rem 0.15rem 0;
-}
-
-.wifi-table td {
-	padding: 0.15rem 1rem 0.15rem 0;
-}
-
-/* Secrets (public IP in the internet panel, wifi client MACs): blurred
-   until clicked (owner: privacy on a shared screen). Hover keeps them
-   blurred on purpose — no teaser of the digits. The reveal state lives
-   in app.js — the fragment swaps would otherwise reset a toggled class. */
-.secret {
-	filter: blur(5px);
-	cursor: pointer;
-	user-select: none;
-	transition: filter 0.15s ease;
-}
-
-.secret.revealed {
-	filter: none;
-	user-select: text;
-}
-
-.health {
 	display: grid;
-	grid-template-columns: auto 1fr;
-	gap: 0.15rem 1rem;
-	margin: 0;
-	font-size: 0.9rem;
-}
-
-.health dt {
-	color: var(--fg-dim);
-}
-
-.health dd {
-	margin: 0;
-}
-
-.new-devices {
-	list-style: none;
-	margin: 0.5rem 0 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-}
-
-.new-devices li {
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	flex-wrap: wrap;
-	border-radius: 6px;
-	padding: 0.2rem 0.4rem;
-}
-
-.new-devices li:hover {
-	background: var(--bg-hl);
-}
-
-.new-devices form {
-	margin-left: auto;
-}
-
-.error {
-	background: var(--bg-dark);
-	border: 1px solid var(--red);
-	border-radius: 8px;
-	color: var(--red);
-	padding: 0.5rem 1rem;
-}
-
-/* Icons: fixed square; the fallback badge (app.js) uses the same box. */
-.icon {
-	width: 1.1rem;
-	height: 1.1rem;
-	flex-shrink: 0;
-}
-
-.badge {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 1.1rem;
-	height: 1.1rem;
-	flex-shrink: 0;
-	border-radius: 4px;
-	font-size: 0.75rem;
-	font-weight: 700;
-	color: var(--bg-dark);
-}
-
-.badge-blue { background: var(--blue); }
-.badge-cyan { background: var(--cyan); }
-.badge-green { background: var(--green); }
-.badge-yellow { background: var(--yellow); }
-.badge-orange { background: var(--orange); }
-.badge-red { background: var(--red); }
-.badge-magenta { background: var(--magenta); }
-.badge-teal { background: var(--teal); }
-
-/* --- dashboard grid (owner request: a dashboard that fits the viewport,
-   no page scrolling — a deliberate deviation from PLAN.md §7's scrolling
-   layout, recorded in NOTES.md) ---------------------------------------------
-
-   On screens wider than 800 px the index page becomes a fixed-viewport
-   grid: the tiles row on top, the bookmark groups and the todos panel in
-   the left column (owner revision: the todos sit directly under the
-   bookmark card — the .left-col wrapper owns the column), the six live
-   panels in two columns on the right. Every card is sized
-   to its content and the grid packs to the top, so nothing stretches
-   and nothing scrolls on a normal window (the main area scrolling is
-   only a safety valve for very short ones). Narrow screens keep the
-   plain stacked flow (the base rules above). Edit mode keeps the grid
-   too (owner: toggling the pencil must not re-layout the page) — its
-   controls appear in place and its forms open as anchored popovers.
-   The about page is not .dashboard-page and keeps its own flow. */
-
-/* The left-column wrapper (owner revision): the bookmark area and the
-   todos panel stack inside it. Below 801 px it is layout-neutral
-   (display: contents — the children lay out exactly as without it), so
-   the stacked flow is unchanged. */
-.left-col {
-	display: contents;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--nc-gap);
 }
 
 @media (min-width: 801px) {
-	body.dashboard-page {
-		height: 100dvh;
+	.dashboard-page {
 		display: flex;
 		flex-direction: column;
+		height: 100dvh;
 		overflow: hidden;
-		padding: 0.75rem 1rem;
 	}
 
-	body.dashboard-page main {
+	.dashboard-page main {
 		flex: 1;
 		min-height: 0;
-		display: grid;
-		/* Safety valve only: with content-sized rows the grid fits any
-		   normal window; on a very short one the main area scrolls
-		   (themed slim scrollbar) instead of clipping. */
 		overflow: auto;
-		gap: 0.75rem;
-		grid-template-areas:
-			"tiles      tiles         tiles"
-			"bookmarks  checks        electricity"
-			"bookmarks  internet      health"
-			"bookmarks  wifi          devices";
-		/* Equal columns (owner): every column is a third of the width
-		   and the content fits it — cards are content-sized, panels
-		   wrap, and the wifi table gets a horizontal-scroll safety
-		   valve below for narrow windows. */
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		/* Content-sized rows (owner: cards must not be longer than
-		   their content, and not shorter either — no stretched empty
-		   cards): each row is as tall as its tallest panel, the grid
-		   packs to the top, and leftover space stays at the bottom of
-		   the page as background instead of inflating any card. */
 		align-content: start;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-areas:
+			"tiles tiles tiles"
+			"left checks electricity"
+			"left internet health"
+			"left wifi devices";
 	}
 
-	.tiles {
-		grid-area: tiles;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-	}
-
-	/* The wrapper owns the bookmarks area (owner revision): the
-	   bookmark card and the todos panel stack inside it with the
-	   grid's gap, so the todos panel sits directly under the bookmark
-	   card whatever height the middle/right panels have. Content
-	   height, not stretched down the column (owner: no cards longer
-	   than their content). Overflow stays visible so edit-mode
-	   popovers are not clipped. */
-	.left-col {
-		grid-area: bookmarks;
-		align-self: start;
-		min-width: 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-
+	.tiles { grid-area: tiles; }
+	.left-col { grid-area: left; align-self: start; }
 	.status-checks { grid-area: checks; }
 	.electricity { grid-area: electricity; }
 	.router-internet { grid-area: internet; }
 	.router-health { grid-area: health; }
 	.router-wifi { grid-area: wifi; }
 	.router-devices { grid-area: devices; }
-
-	/* The grid gap is the only spacing in dashboard mode; the flow-mode
-	   margins above are neutralised here (they return in the stacked
-	   fallback for narrow screens). The bookmark area and the todos
-	   panel live in the .left-col wrapper now — neither has a
-	   flow-mode margin, and the wrapper's flex gap spaces them. */
-	main > .tiles,
-	main > .status-checks,
-	main > .electricity,
-	main > .router-internet,
-	main > .router-wifi,
-	main > .router-health,
-	main > .router-devices {
-		margin: 0;
-	}
-
-	/* Rows are content-sized, so panels normally show everything.
-	   Overflow stays visible so edit-mode popovers are not clipped;
-	   unexpectedly long content (the wifi table opened with many
-	   clients) grows the row and the main area scrolls instead —
-	   that is the safety valve. The 40 rem prose cap does not apply
-	   to dashboard panels. The todos panel is nested in the .left-col
-	   wrapper, hence the second selector. */
-	body.dashboard-page main > section.panel,
-	body.dashboard-page main > .left-col > section.panel {
-		min-width: 0;
-		min-height: 0;
-		max-width: none;
-		padding: 0.5rem 0.9rem;
-	}
-
-	/* Density (owner: every card must show its data without scrolling).
-	   Browser-default margins are invisible height thieves — ~21 px
-	   under every <h2>, ~32 px around every <p> — worth ~85 px per
-	   panel here. The dashboard replaces them with tight, deliberate
-	   spacing (edit mode included, so toggling the pencil does not
-	   shift anything). The stacked flow below 801 px keeps the
-	   defaults. */
-	body.dashboard-page main h2 {
-		font-size: 1.05rem;
-		margin: 0 0 0.3rem;
-	}
-
-	body.dashboard-page main .check-group h3 {
-		font-size: 0.9rem;
-		margin: 0.35rem 0 0.2rem;
-	}
-
-	body.dashboard-page main p {
-		margin: 0.15rem 0;
-	}
-
-	body.dashboard-page .topbar {
-		margin-bottom: 0.6rem;
-	}
-
-	body.dashboard-page .price {
-		font-size: 1.6rem;
-	}
-
-	body.dashboard-page .chart {
-		max-height: 4.5rem;
-	}
-
-	body.dashboard-page .wifi-table {
-		font-size: 0.85rem;
-	}
-
-	body.dashboard-page .wifi-table th,
-	body.dashboard-page .wifi-table td {
-		padding-top: 0.05rem;
-		padding-bottom: 0.05rem;
-	}
 }
 
-/* Shorter windows (a non-maximised browser eats ~100 px of chrome):
-   squeeze the two tall panels — electricity and wifi — one more step so
-   everything still fits without scrolling. */
+@media (min-width: 801px) and (max-width: 1100px) {
+	.dashboard-page main {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-areas:
+			"tiles tiles"
+			"left checks"
+			"left electricity"
+			"internet health"
+			"wifi devices";
+	}
+	.nc-stat { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
+	.nc-stat-value { font-size: 0.9375rem; }
+}
+
+/* Shorter windows: tighter spacing, so that more fits without scrolling. */
 @media (min-width: 801px) and (max-height: 820px) {
-	body.dashboard-page main p {
-		margin: 0.05rem 0;
-	}
-
-	body.dashboard-page .price {
-		font-size: 1.4rem;
-	}
-
-	body.dashboard-page .chart {
-		max-height: 3.5rem;
-	}
-
-	body.dashboard-page .wifi-table {
-		font-size: 0.8rem;
-	}
-
-	body.dashboard-page .wifi-table th,
-	body.dashboard-page .wifi-table td {
-		padding-top: 0;
-		padding-bottom: 0;
-	}
+	:root { --nc-gap: 0.6rem; }
+	.nc-row { min-height: 1.75rem; }
+	.nc-stat { padding-block: 0.35rem; }
+	.nc-panel:not(.nc-stat) { padding-bottom: 0.6rem; }
+	.chart { min-height: 3.5rem; }
 }
-
-/* Edit mode keeps the dashboard grid unchanged (owner: toggling the
-   pencil must not re-layout the page). Edit-only controls appear in
-   place; their forms open as anchored popovers so nothing inflates,
-   and export/import lives in a top-bar popover. Below 801 px the grid
-   does not apply and the page stacks as usual. */
 
 @media (max-width: 800px) {
-	.groups-grid {
-		grid-template-columns: 1fr;
+	.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.nc-stat { padding: 0.6rem 0.5rem; column-gap: 0.4rem; }
+	.nc-stat-value { font-size: 0.9375rem; letter-spacing: -0.02em; }
+	nav { flex: 1; min-width: 0; }
+	.topbar-right { width: 100%; }
+	#search { flex: 1; width: auto; min-width: 0; }
+
+	/* No room beside the trigger: forms open at the bottom of the screen. */
+	.nc-popover {
+		position: fixed;
+		inset: auto 1rem 1rem;
+		max-height: 85dvh;
+		overflow: auto;
 	}
-
-	body {
-		padding: 1rem;
-	}
-}
-/* --- about page (§9): version + expandable license list -------------------- */
-
-.about-page .version {
-	color: var(--fg-dim);
-	margin: 0;
 }
 
-/* The top bar's ⓘ is now a real link; keep it looking like the other
-   icon buttons (which are labels/spans inheriting the body colour). */
-a.icon-btn {
-	color: var(--fg);
-	text-decoration: none;
-}
+/* --- top bar --------------------------------------------------------------- */
 
-a.icon-btn:hover,
-a.icon-btn:focus-visible {
-	color: var(--cyan);
-}
-
-.license-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
+nav,
+.chips,
+.topbar-right {
 	display: flex;
-	flex-direction: column;
-	gap: 0.4rem;
-}
-
-.license {
-	background: var(--bg);
-	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 0.4rem 0.6rem;
-}
-
-.license summary {
-	cursor: pointer;
-	list-style: none;
-	display: flex;
-	align-items: baseline;
-	gap: 0.5rem;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
 }
 
-.license-module {
-	font-weight: 600;
+.chips { list-style: none; margin: 0; padding: 0; }
+nav,
+.topbar-right { flex-wrap: nowrap; gap: 0.25rem; }
+#search { width: 15rem; margin-right: 0.35rem; }
+
+/* Owner: a click anywhere on the pill follows its link. In edit mode the
+   overlay lets clicks through to the handle and the edit controls. */
+.chip { position: relative; }
+.chip:hover { background: var(--nc-hover); }
+.chip > a::after { content: ""; position: absolute; inset: 0; }
+body:has(#edit-toggle:checked) .chip > a::after,
+body.editing .chip > a::after { pointer-events: none; }
+
+/* Favicon, or the letter badge app.js puts in its place. */
+.icon,
+.badge { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 0.75rem;
+	font-weight: 700;
+	color: var(--nc-bg-dark);
 }
 
-.license-version,
-.license-name {
-	font-size: 0.85rem;
+.badge-blue { background: var(--nc-blue); }
+.badge-cyan { background: var(--nc-cyan); }
+.badge-green { background: var(--nc-green); }
+.badge-yellow { background: var(--nc-yellow); }
+.badge-orange { background: var(--nc-orange); }
+.badge-red { background: var(--nc-red); }
+.badge-magenta { background: var(--nc-magenta); }
+.badge-teal { background: var(--nc-teal); }
+
+/* --- edit mode --------------------------------------------------------------
+   The checkbox works without JavaScript (:has); body.editing is the script's
+   hook. */
+body:not(.editing):not(:has(#edit-toggle:checked)) .edit-only { display: none; }
+
+.item-edit,
+.add-new { position: relative; }
+.drag-handle { display: inline-flex; cursor: grab; }
+
+.row-actions { display: inline-flex; align-items: center; margin-left: auto; }
+.drag-handle .nc-icon,
+.row-actions .nc-icon { opacity: 0.75; }
+.nc-row:hover :is(.drag-handle, .row-actions) .nc-icon { opacity: 1; }
+
+@media (min-width: 801px) {
+	.row-actions .nc-popover,
+	.topbar-right .nc-popover { left: auto; right: 0; }
+	.item-edit > .nc-popover { width: max-content; }
+	.left-col .nc-popover { min-width: 14rem; }
 }
 
+/* A group's controls sit on the panel's top line, opposite the title. */
+.group { position: relative; }
+.group-actions {
+	position: absolute;
+	top: -0.95rem;
+	right: 0.6rem;
+	background: var(--nc-popover);
+}
+
+.add-group,
+.todo-add { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.add-group { margin-top: var(--nc-gap); }
+.add-group input,
+.todo-add input[name="title"] { flex: 1 1 6rem; min-width: 0; }
+
+/* The check form has many fields: short ones share a line. */
+.check-form { grid-template-columns: 1fr 1fr; }
+.check-form > :is(.wide, button, label:has(> input[type="checkbox"])) { grid-column: 1 / -1; }
+.check-form input:not([type="checkbox"]),
+.check-form select { width: 100%; }
+
+.topbar-data { position: relative; }
+.topbar-data textarea { width: 100%; font-family: var(--nc-mono); }
+
+/* --- bookmarks and todos --------------------------------------------------- */
+
+.description { font-size: 0.8125rem; line-height: 1.3; }
+
+.todo-add { margin-bottom: 0.4rem; }
+.todo-add input[type="date"] { width: 10rem; }
+.todo { gap: 0.4rem; }
+.todo-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* The done toggle is an empty box; its tick shows on hover and focus. */
+.todo-done { display: inline-flex; }
+.todo-done .nc-iconbtn { width: 1.25rem; height: 1.25rem; border: var(--nc-px) solid var(--nc-border); }
+.todos-list .todo-done .nc-icon { opacity: 0; }
+.todos-list .nc-row:hover .todo-done .nc-icon,
+.todo-done button:focus-visible .nc-icon { opacity: 1; }
+
+/* Urgency: red overdue or today, yellow within 3 days, green later. */
+.due { font-size: 0.8125rem; color: var(--nc-muted); }
+.due-red { color: var(--nc-red); }
+.due-yellow { color: var(--nc-yellow); }
+.due-green { color: var(--nc-green); }
+.prio-high { color: var(--nc-orange); }
+.prio-medium { color: var(--nc-cyan); }
+
+/* Completed todos: the checkbox is the only way to show them. */
+body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
+.todo-completed-toggle {
+	display: inline-block;
+	margin-top: 0.4rem;
+	font-size: 0.8125rem;
+	color: var(--nc-muted);
+	cursor: pointer;
+	user-select: none;
+}
+.todo.done { color: var(--nc-muted); }
+.todo.done .todo-title { text-decoration: line-through; }
+
+@media (max-width: 800px) {
+	.todo-add input[name="title"] { flex-basis: 100%; }
+	.todo-add input[type="date"] { flex: 1; min-width: 0; }
+
+	/* Title on the first line; date, priority and actions on the second. */
+	.todo { flex-wrap: wrap; row-gap: 0; }
+	.todo-title { flex-basis: calc(100% - 4rem); }
+	.todo-title + * { margin-left: auto; }
+	.todo .row-actions { margin-left: 0; }
+}
+
+/* --- status checks ---------------------------------------------------------- */
+
+.check-group { margin-top: 0.75rem; }
+.check { flex-wrap: wrap; row-gap: 0; }
+/* Close to a line's height, so that edit mode does not move the rows. */
+.check .nc-iconbtn { height: 1.5rem; }
+.check-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.check-metric { font-size: 0.8125rem; color: var(--nc-fg-dim); }
+.spark { fill: none; stroke: var(--nc-blue); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+/* CPU, RAM and the fullest disk: a second line inside the row. */
+.host-metrics {
+	flex: 0 0 100%;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.9rem;
+	padding: 0.1rem 0 0.4rem 1.6rem;
+	font-size: 0.8125rem;
+	color: var(--nc-muted);
+}
+.host-metrics > span { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.4rem; align-content: start; }
+.host-metrics .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host-metrics .nc-num { color: var(--nc-fg); }
+.host-metrics .nc-meter { grid-column: span 2; }
+.host-metrics.failed { display: block; }
+
+/* --- prices and charts ------------------------------------------------------ */
+
+.price-row,
+.rate-row,
+.today-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; }
+.price { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
+.today-stats { gap: 0.9rem; margin: 0.1rem 0 0.6rem; font-size: 0.8125rem; }
+
+/* Price classes. The colour always stands next to a text label. */
+.cheap { color: var(--nc-green); }
+.normal,
+.stale { color: var(--nc-yellow); }
+.expensive { color: var(--nc-red); }
+.negative { color: var(--nc-cyan); }
+
+/* A tile only colours what stands out. */
+.nc-stat.normal { color: var(--nc-fg); }
+.nc-stat.down .nc-stat-value { color: var(--nc-red); }
+
+/* A panel shorter than its row gives the spare height to its chart. */
+.electricity,
+.router-internet { display: flex; flex-direction: column; }
+
+.chart {
+	display: block;
+	flex: 1 1 4.75rem;
+	width: 100%;
+	min-height: 4.75rem;
+	max-height: 13rem;
+	border-bottom: 1px solid var(--nc-border);
+}
+.check .chart { flex: none; width: 4rem; height: 1.125rem; min-height: 0; border: 0; }
+
+.bar { opacity: 0.85; }
+.bar.cheap { fill: var(--nc-green); }
+.bar.normal { fill: var(--nc-yellow); }
+.bar.expensive { fill: var(--nc-red); }
+.bar.negative { fill: var(--nc-cyan); }
+
+/* A transparent full-height target per price slot; app.js shows its data-tip. */
+.bar-hit { fill: none; pointer-events: all; cursor: crosshair; }
+
+/* The current time: a light column and line, not one of the price colours. */
+.now-band { fill: var(--nc-fg); fill-opacity: 0.2; }
+.now-line { stroke: var(--nc-fg); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.midnight-line { stroke: var(--nc-comment); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+
+/* Follows the cursor; in <body>, so a refresh cannot remove it. */
+.chart-tip {
+	position: fixed;
+	z-index: 40;
+	padding: 0.2rem 0.5rem;
+	font-size: 0.8125rem;
+	white-space: nowrap;
+	background: var(--nc-popover);
+	border: 1px solid var(--nc-border);
+	pointer-events: none;
+}
+
+.windows { width: 100%; margin-top: 0.6rem; border-collapse: collapse; font-size: 0.8125rem; }
+.windows td { padding: 0.1rem 0.5rem 0.1rem 0; white-space: nowrap; }
+.windows td:last-child { padding-right: 0; text-align: right; }
+
+@media (max-width: 800px) {
+	/* The time goes on a line of its own, below the length and price. */
+	.windows tr { display: grid; grid-template-columns: 1fr auto; padding-bottom: 0.3rem; }
+	.windows td:nth-child(2):not(:last-child) { grid-row: 2; }
+}
+
+/* --- router panels ----------------------------------------------------------- */
+
+.rate-row { gap: 0.25rem 1.1rem; margin-bottom: 0.6rem; }
+.rate b { font-size: 1.1875rem; font-weight: 600; }
+.key { display: inline-block; width: 8px; height: 8px; }
+.key-rx { background: var(--nc-cyan); }
+.key-tx { background: var(--nc-magenta); }
+
+/* Download is a filled area and upload a line, so they differ without colour. */
+.area { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.area-rx { fill: var(--nc-cyan); fill-opacity: 0.22; stroke: var(--nc-cyan); }
+.area-tx { fill: none; stroke: var(--nc-magenta); }
+
+.health { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1.25rem; margin: 0; font-size: 0.875rem; }
+.health dt { color: var(--nc-muted); }
+.health dd { margin: 0; text-align: right; }
+
+/* The table scrolls in its own box; the panel must not clip its title. */
+.table-scroll { overflow-x: auto; }
+.wifi-table { font-size: 0.8125rem; }
+.wifi-table :is(th, td) { padding-block: 0.15rem; white-space: nowrap; }
+
+.device { flex-wrap: wrap; font-size: 0.875rem; }
+.device form { margin-left: auto; }
+
+/* Private values: blurred until clicked. A visual hide for a shared screen,
+   not protection; app.js keeps the state across refreshes. */
+.secret { filter: blur(5px); cursor: pointer; user-select: none; }
+.secret.revealed { filter: none; user-select: text; }
+
+/* --- about page -------------------------------------------------------------- */
+
+.about-page main { max-width: 60rem; }
+.license { padding: 0.3rem 0; border-bottom: 1px solid var(--nc-line); }
 .license-text {
-	background: var(--bg-dark);
-	border-radius: 6px;
-	padding: 0.5rem;
-	margin: 0.5rem 0 0;
-	font-size: 0.8rem;
-	white-space: pre-wrap;
+	margin: 0.4rem 0;
+	padding: 0.6rem;
 	overflow-x: auto;
+	white-space: pre-wrap;
+	font: 0.8125rem/1.5 var(--nc-mono);
+	background: var(--nc-well);
 }
-
-/* Edit mode: controls stay in the DOM but hidden until the toggle is on.
- * The checkbox drives this without JS (:has); body.editing is the JS hook.
- * These rules live at the end of the file so they beat the component rules
- * above at equal specificity. `display: revert` restores each element's
- * user-agent default (li → list-item, form → block, span → inline). */
-.edit-only {
-	display: none;
-}
-
-body:has(#edit-toggle:checked) .edit-only,
-body.editing .edit-only {
-	display: revert;
-}
-
-/* Popover stacking: backdrop-filter makes every panel its own stacking
- * context, so the panel holding an open details needs a z-index to
- * paint its popover above its siblings; the top bar (whose chip and ⋯
- * popovers float over the main area) sits above everything. */
-.topbar {
-	position: relative;
-	z-index: 25;
-}
-
-.panel:has(details[open]) {
-	position: relative;
-	z-index: 20;
-}
+.back { margin-top: 0.75rem; }
