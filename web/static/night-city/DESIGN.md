@@ -1,6 +1,6 @@
 # The night-city design
 
-This describes night-city 1.0.0: the look of a family of personal tools. It is
+This describes night-city 1.0.1: the look of a family of personal tools. It is
 written for a developer or an AI assistant who wants to give another app the same
 look and knows nothing about the tools that already have it. `README.md` is the
 short version; `night-city.css` is the truth, and this text follows it.
@@ -92,7 +92,7 @@ needs another shade, derive it from these in one place.
 | `--nc-scene-focus` | `440` | scene column shown in the middle of the window |
 | `--nc-font` | `Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif` | all text |
 | `--nc-mono` | `ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace` | numbers and panel titles |
-| `--nc-version` | `"1.0.0"` | the theme's version |
+| `--nc-version` | `"1.0.1"` | the theme's version |
 
 | Text | Size | Style |
 |---|---|---|
