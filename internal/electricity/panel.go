@@ -240,11 +240,11 @@ func chartSVG(prices []store.Price, chartStart, chartEnd, midnight, now time.Tim
 			yTop, h = zeroY, yOf(c)-zeroY
 		}
 		fmt.Fprintf(&b, `<rect class="bar %s" x="%.2f" y="%.2f" width="%.2f" height="%.2f"/>`,
-			class, float64(i)*barW+barW*0.15, yTop, barW*0.7, h)
+			class, float64(i)*barW, yTop, barW, h)
 		// Hover (owner: the usual instant cost-and-when tooltip): a
 		// transparent full-height hit rect per slot carries the text in
 		// a data-tip attribute; app.js floats one tooltip div at the
-		// cursor. Comfortable even on the thin bars. The slot time, the
+		// cursor. The slot time, the
 		// formatted price (three decimals, §6) and the class label are
 		// generated values, never user text, so the attribute stays safe
 		// inside SVGDoc's template.HTML. Tomorrow's slots carry the

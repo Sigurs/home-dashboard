@@ -1,19 +1,20 @@
 {{/* Wifi clients panel (PLAN.md §6): rendered inline AND at
      /fragment/wifi. */}}
 {{define "wifi"}}
-<h2>Wifi clients
-	{{if and .Mikrotik (not .Mikrotik.Unreachable)}}<span class="count">({{.Mikrotik.WiFi.Count}})</span>{{end}}
+<h2 class="nc-title"><span class="nc-icon nc-icon-wifi" aria-hidden="true"></span>Wifi clients
+	{{if and .Mikrotik (not .Mikrotik.Unreachable)}}<span class="nc-muted">{{.Mikrotik.WiFi.Count}}</span>{{end}}
 </h2>
 {{if not .Mikrotik}}
-<p class="muted">Router data unavailable.</p>
+<p class="nc-muted">Router data unavailable.</p>
 {{else if .Mikrotik.Unreachable}}
-<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+<p class="nc-alert" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
 {{else}}
 {{/* Collapsed by default (owner request): the heading carries the count,
      the full table opens on demand and scrolls inside the panel. */}}
 <details>
 	<summary>Client list</summary>
-	<table class="wifi-table">
+	<div class="table-scroll">
+	<table class="nc-table wifi-table">
 		<thead>
 			<tr>
 				<th>Name</th>
@@ -31,20 +32,21 @@
 				{{/* Blurred until clicked (owner: privacy on a shared
 				    screen) — the same reveal mechanism as the public
 				    IP; visual hide, not a security boundary. */}}
-				<td class="number muted"><span class="secret" data-reveal="{{.MAC}}"
+				<td class="nc-num nc-muted"><span class="secret" data-reveal="{{.MAC}}"
 					title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.MAC}}</span></td>
-				<td class="number">{{.Signal}}</td>
-				<td class="number">{{.Rate}}</td>
-				<td class="number">{{.Uptime}}</td>
+				<td class="nc-num">{{.Signal}}</td>
+				<td class="nc-num">{{.Rate}}</td>
+				<td class="nc-num">{{.Uptime}}</td>
 				{{if $.Mikrotik.WiFi.HasBand}}<td>{{.Band}}</td>{{end}}
 			</tr>
 			{{else}}
 			<tr>
-				<td class="muted" colspan="{{if $.Mikrotik.WiFi.HasBand}}6{{else}}5{{end}}">No wifi clients.</td>
+				<td class="nc-muted" colspan="{{if $.Mikrotik.WiFi.HasBand}}6{{else}}5{{end}}">No wifi clients.</td>
 			</tr>
 			{{end}}
 		</tbody>
 	</table>
+	</div>
 </details>
 {{end}}
 {{end}}

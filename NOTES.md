@@ -1308,6 +1308,28 @@ library `github.com/gosnmp/gosnmp` v1.47.0 and the test-only base image
 - **Known limit.** Unraid's `/mnt/user` is not in the agent's storage table, so
   the fullest array disk is shown instead of the array's total.
 
+### Post-plan: UI refresh and the reusable theme (owner request, OpenSpec change `ui-refresh`)
+
+2026-12-23. This replaces the glass theme and the button style described above.
+
+- **Owner's choices:** a night city behind the page, thin-line "terminal" panels
+  with a pixel icon in each title, and a look that other personal tools can reuse.
+- **Rejected on the way:** a generated skyline ("not pixel art - just squares"),
+  rounded cards with a gradient ("generic"), a two-pixel frame with title strips,
+  and coloured top lines.
+- **Split:** `web/static/night-city/` is the theme and knows nothing about the
+  dashboard; copy the folder to use it elsewhere. `DESIGN.md` in it describes the
+  design. `app.css` holds only this page's layout and parts. The theme is in a
+  cascade layer, so `app.css` always wins. Tests keep the documentation, the
+  prefixes and the version in step with the stylesheet.
+- **Meters:** yellow from 75%, red from 90%. The limits are 74.5 and 89.5 because
+  Chromium and Firefox disagree about a value equal to a limit.
+- **Titles sit above their panel**, so a panel must not set `overflow`. The wifi
+  table scrolls in its own box.
+- **Search never hid anything before:** `display: flex` on the rows beat the
+  `hidden` attribute. The theme now enforces it.
+- **801 to 1100 px uses two columns.** Three left no room for names.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1333,8 +1355,8 @@ library `github.com/gosnmp/gosnmp` v1.47.0 and the test-only base image
   red, ≤3 days yellow, beyond green), and export → import round trip —
   plus the stale-export case: import JSON **without** a `todos` key must
   leave the todos in place.
-- **Visual look (all phases).** Everything was verified with curl and
-  unit tests, never in a browser. Run `./build.sh up` and open
+- **Visual look (all phases).** The page was checked in headless Chromium and
+  Firefox (`ui-refresh`), never in Safari or on a real phone. Run `./build.sh up` and open
   http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,
   bookmarks grid, electricity + checks, internet + health, wifi/new
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses

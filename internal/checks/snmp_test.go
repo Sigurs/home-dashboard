@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -317,19 +318,25 @@ func TestMetricsLine(t *testing.T) {
 		name         string
 		enabled      bool
 		r            store.CheckResult
+		metrics      []Metric
 		text, detail string
 	}{
-		{"values", true, full, "CPU 12% · RAM 43% · Disk 81% /data", "/data 81%, / 43%"},
-		{"missing metric", true, store.CheckResult{MemPct: n(43)}, "CPU — · RAM 43% · Disk —", ""},
-		{"failed", true, store.CheckResult{MetricsError: "request timeout"}, "Metrics unavailable", "request timeout"},
-		{"no credentials", true, store.CheckResult{MetricsError: errNoCredentials},
+		{"values", true, full, []Metric{{"CPU", n(12)}, {"RAM", n(43)}, {"Disk /data", n(81)}}, "", "/data 81%, / 43%"},
+		{"missing metric", true, store.CheckResult{MemPct: n(43)}, []Metric{{"CPU", nil}, {"RAM", n(43)}, {"Disk", nil}}, "", ""},
+		{"failed", true, store.CheckResult{MetricsError: "request timeout"}, nil, "Metrics unavailable", "request timeout"},
+		{"no credentials", true, store.CheckResult{MetricsError: errNoCredentials}, nil,
 			"Metrics unavailable: SNMP credentials are not configured", errNoCredentials},
-		{"switched on, not read yet", true, store.CheckResult{OK: true}, "", ""},
-		{"off with older metrics", false, full, "", ""},
-		{"off with an older failure", false, store.CheckResult{MetricsError: "request timeout"}, "", ""},
+		{"switched on, not read yet", true, store.CheckResult{OK: true}, nil, "", ""},
+		{"off with older metrics", false, full, nil, "", ""},
+		{"off with an older failure", false, store.CheckResult{MetricsError: "request timeout"}, nil, "", ""},
 	} {
-		if st := line(tt.enabled, tt.r); st.MetricsText != tt.text || st.MetricsDetail != tt.detail {
+		st := line(tt.enabled, tt.r)
+		if st.MetricsText != tt.text || st.MetricsDetail != tt.detail {
 			t.Errorf("%s: %q / %q, want %q / %q", tt.name, st.MetricsText, st.MetricsDetail, tt.text, tt.detail)
+		}
+		// DeepEqual compares the percentages behind the pointers.
+		if !reflect.DeepEqual(st.Metrics, tt.metrics) {
+			t.Errorf("%s: metrics %v, want %v", tt.name, st.Metrics, tt.metrics)
 		}
 	}
 }

@@ -796,7 +796,7 @@ func TestIndexPage(t *testing.T) {
 		t.Fatalf("GET / = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"/static/app.css", "ArgoCD", "Notes", "Chat", "Examples",
+	for _, want := range []string{"/static/night-city/night-city.css", "/static/app.css", "ArgoCD", "Notes", "Chat", "Examples",
 		"/static/vendor/sortable/sortable.min.js", "/static/app.js", `id="search"`, "edit-toggle",
 		`href="/about"`} {
 		if !strings.Contains(body, want) {
@@ -863,8 +863,8 @@ func TestIndexRendersTodosPanel(t *testing.T) {
 	// The active list and the completed section are separate: the done
 	// todo lives only in the completed section (hidden by CSS by default
 	// behind the disclosure — the only reveal path).
-	mainStart := strings.Index(body, `<ul class="todos-list">`)
-	completedStart := strings.Index(body, `<ul class="todos-completed">`)
+	mainStart := strings.Index(body, `<ul class="todos-list nc-list">`)
+	completedStart := strings.Index(body, `<ul class="todos-completed nc-list">`)
 	if mainStart == -1 || completedStart == -1 || completedStart < mainStart {
 		t.Fatalf("todos lists not rendered in order: main=%d completed=%d", mainStart, completedStart)
 	}
@@ -915,8 +915,8 @@ func TestIndexTodosWrappedWithBookmarks(t *testing.T) {
 	body := get(t, "/").Body.String()
 	wrapper := strings.Index(body, `<div class="left-col">`)
 	bookmarks := strings.Index(body, `<section class="bookmarks-area"`)
-	todos := strings.Index(body, `<section class="panel todos"`)
-	checks := strings.Index(body, `<section class="panel status-checks"`)
+	todos := strings.Index(body, `<section class="nc-panel todos"`)
+	checks := strings.Index(body, `<section class="nc-panel status-checks"`)
 	if wrapper == -1 || bookmarks == -1 || todos == -1 || checks == -1 {
 		t.Fatalf("expected structure not found: wrapper=%d bookmarks=%d todos=%d checks=%d",
 			wrapper, bookmarks, todos, checks)
@@ -1090,12 +1090,17 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 		t.Fatalf("GET / = %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	// One metrics line (only NAS has SNMP on), escaped, and the edit form
+	// One metrics line (only NAS has SNMP on) with one meter: values that were
+	// not reported show "—". The disk name is escaped, and the edit form is
 	// pre-filled with the switch and host.
-	if n := strings.Count(body, "check-host-metrics"); n != 1 {
+	if n := strings.Count(body, `class="host-metrics"`); n != 1 {
 		t.Errorf("%d metrics lines, want 1", n)
 	}
-	for _, want := range []string{"CPU — · RAM — · Disk 81% /&lt;b&gt;x", `name="snmp_enabled" checked`,
+	if n := strings.Count(body, "<meter"); n != 1 {
+		t.Errorf("%d meters, want 1", n)
+	}
+	for _, want := range []string{`<span class="nc-num">—</span>`, `<span class="nc-num">81%</span>`,
+		`value="81" aria-label="Disk /&lt;b&gt;x"`, `name="snmp_enabled" checked`,
 		`name="snmp_host" value="nas.lan:1161"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index page is missing %q", want)
@@ -1104,7 +1109,7 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 	if strings.Contains(body, "/<b>x") {
 		t.Error("disk name rendered as markup")
 	}
-	for _, want := range []string{"Status checks", "Database", "dot unknown", ">local<"} {
+	for _, want := range []string{"Status checks", "Database", "nc-icon-unknown", ">local<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index page is missing %q", want)
 		}

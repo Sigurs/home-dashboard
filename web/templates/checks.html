@@ -4,19 +4,19 @@
      markup in index.html. The fragment refresh is paused while edit mode
      is on (app.js), so a swap cannot clobber an open form. */}}
 {{define "checks"}}
-<h2>Status checks</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-pulse" aria-hidden="true"></span>Status checks</h2>
 {{range .Checks}}
 <div class="check-group">
 	{{if .Name}}<h3>{{.Name}}</h3>{{end}}
-	<ul class="check-list">
+	<ul class="check-list nc-list">
 		{{range .Checks}}
-		<li class="check{{if .MetricsText}} has-metrics{{end}}" data-id="{{.ID}}">
-			<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
-			{{/* The dot's title shows the error on hover (§6). The
+		<li class="nc-row check" data-id="{{.ID}}">
+			<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
+			{{/* The mark's title shows the error on hover (§6). The
 			     sparkline shows the last sparkPoints results; a check
 			     without ≥2 recent results renders none. */}}
-			<span class="dot {{.Status}}" title="{{.Detail}}"
-				aria-label="{{.Name}}: {{.Status}}"></span>
+			<span class="nc-icon nc-icon-{{.Status}}" title="{{.Detail}}"
+				role="img" aria-label="{{.Name}}: {{.Status}}"></span>
 			{{/* Private checks (private flag) blur the name
 			     until clicked — the same reveal mechanism as the public
 			     IP and MACs; app.js keeps the revealed state across
@@ -29,79 +29,90 @@
 			{{else}}
 			<span class="check-name">{{.Name}}</span>
 			{{end}}
-			<span class="check-metric number">{{.LatencyText}}</span>
-			<span class="check-metric number" title="uptime over 24 h">{{.UptimeText}}</span>
+			<span class="check-metric nc-num">{{.LatencyText}}</span>
+			<span class="check-metric nc-num" title="uptime over 24 h">{{.UptimeText}}</span>
 			{{.Sparkline}}
-			<span class="edit-only check-actions">
+			<span class="edit-only row-actions">
 				<details class="item-edit">
-					<summary aria-label="Edit {{.Name}}">✎</summary>
+					<summary class="nc-iconbtn" aria-label="Edit {{.Name}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
 					{{/* The form fields post "on"/absent for the
 					     checkboxes — no JavaScript needed; interval and
 					     timeout are pre-filled from the stored row, so
 					     only the add form can leave them empty (the
 					     store applies the 30 s / 5 s defaults). */}}
-					<form method="post" action="/checks/{{.ID}}">
-						<input name="name" value="{{.Name}}" required maxlength="100" aria-label="Name">
-						<select name="type" aria-label="Type">
+					<form class="nc-popover nc-form check-form" method="post" action="/checks/{{.ID}}">
+						<label>Name<input name="name" value="{{.Name}}" required maxlength="100"></label>
+						<label>Type<select name="type">
 							<option value="http"{{if eq .Type "http"}} selected{{end}}>http</option>
 							<option value="tcp"{{if eq .Type "tcp"}} selected{{end}}>tcp</option>
 							<option value="ssh"{{if eq .Type "ssh"}} selected{{end}}>ssh</option>
-						</select>
-						<input name="target" value="{{.Target}}" required
-							placeholder="http(s) URL or host:port" aria-label="Target">
-						<input name="group" value="{{.Group}}" placeholder="group (optional)" aria-label="Group">
-						<input name="interval" value="{{.Interval}}" placeholder="interval (e.g. 30s)" aria-label="Interval">
-						<input name="timeout" value="{{.Timeout}}" placeholder="timeout (e.g. 5s)" aria-label="Timeout">
-						<input name="expect_status" type="number" min="0" max="599"
+						</select></label>
+						<label class="wide">Target<input name="target" value="{{.Target}}" required
+							placeholder="http(s) URL or host:port"></label>
+						<label>Group<input name="group" value="{{.Group}}" placeholder="group (optional)"></label>
+						<label>Interval<input name="interval" value="{{.Interval}}" placeholder="interval (e.g. 30s)"></label>
+						<label>Timeout<input name="timeout" value="{{.Timeout}}" placeholder="timeout (e.g. 5s)"></label>
+						<label>Expect status<input name="expect_status" type="number" min="0" max="599"
 							value="{{if .ExpectStatus}}{{.ExpectStatus}}{{end}}"
-							placeholder="expect status (optional)" aria-label="Expect status">
-						<label class="check-flag"><input type="checkbox" name="tls_skip_verify"{{if .TLSSkipVerify}} checked{{end}}> skip TLS verify</label>
-						<label class="check-flag"><input type="checkbox" name="private"{{if .Private}} checked{{end}}> private</label>
-						<label class="check-flag"><input type="checkbox" name="snmp_enabled"{{if .SNMPEnabled}} checked{{end}}> SNMP metrics</label>
-						<input name="snmp_host" value="{{.SNMPHost}}" placeholder="SNMP host or host:port" aria-label="SNMP host">
-						<button type="submit">Save</button>
+							placeholder="expect status (optional)"></label>
+						<label><input type="checkbox" name="tls_skip_verify"{{if .TLSSkipVerify}} checked{{end}}> skip TLS verify</label>
+						<label><input type="checkbox" name="private"{{if .Private}} checked{{end}}> private</label>
+						<label><input type="checkbox" name="snmp_enabled"{{if .SNMPEnabled}} checked{{end}}> SNMP metrics</label>
+						<label class="wide">SNMP host<input name="snmp_host" value="{{.SNMPHost}}" placeholder="SNMP host or host:port"></label>
+						<button type="submit" class="nc-primary">Save</button>
 					</form>
 				</details>
 				<form method="post" action="/checks/{{.ID}}/delete"
 					data-confirm="Delete {{.Name}}?">
-					<button type="submit" aria-label="Delete {{.Name}}">🗑</button>
+					<button type="submit" class="nc-iconbtn" aria-label="Delete {{.Name}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 				</form>
 			</span>
 			{{/* The SNMP line (CPU, RAM, fullest disk) wraps below the
-			     row; its title lists every disk or the failure. */}}
+			     row; its title lists every disk or the failure. The
+			     halves in low and high mean yellow from 75 and red from
+			     90: browsers disagree about a value equal to a limit. */}}
 			{{if .MetricsText}}
-			<span class="check-host-metrics number" title="{{.MetricsDetail}}">{{.MetricsText}}</span>
+			<span class="host-metrics failed" title="{{.MetricsDetail}}">{{.MetricsText}}</span>
+			{{else if .Metrics}}
+			<span class="host-metrics" title="{{.MetricsDetail}}">
+				{{range .Metrics}}
+				<span><span class="label">{{.Label}}</span>
+					{{if .Percent}}<span class="nc-num">{{.Percent}}%</span>
+					<meter class="nc-meter" min="0" max="100" low="74.5" high="89.5" optimum="0" value="{{.Percent}}" aria-label="{{.Label}}"></meter>
+					{{else}}<span class="nc-num">—</span>{{end}}</span>
+				{{end}}
+			</span>
 			{{end}}
 		</li>
 		{{end}}
 	</ul>
 </div>
 {{else}}
-<p class="muted">No checks configured.</p>
+<p class="nc-muted">No checks configured.</p>
 {{end}}
 {{/* The add form lives after the groups (implementer's choice from the
      design's open question): one form, rendered even when no check exists
      yet. */}}
 <div class="edit-only add-new">
 	<details>
-		<summary aria-label="Add check">+</summary>
-		<form method="post" action="/checks">
-			<input name="name" placeholder="name" required maxlength="100" aria-label="Name">
-			<select name="type" aria-label="Type">
+		<summary class="nc-iconbtn" aria-label="Add check"><span class="nc-icon nc-icon-plus" aria-hidden="true"></span></summary>
+		<form class="nc-popover nc-form check-form" method="post" action="/checks">
+			<label>Name<input name="name" placeholder="name" required maxlength="100"></label>
+			<label>Type<select name="type">
 				<option value="http">http</option>
 				<option value="tcp">tcp</option>
 				<option value="ssh">ssh</option>
-			</select>
-			<input name="target" placeholder="http(s) URL or host:port" required aria-label="Target">
-			<input name="group" placeholder="group (optional)" aria-label="Group">
-			<input name="interval" placeholder="interval (e.g. 30s)" aria-label="Interval">
-			<input name="timeout" placeholder="timeout (e.g. 5s)" aria-label="Timeout">
-			<input name="expect_status" type="number" min="0" max="599"
-				placeholder="expect status (optional)" aria-label="Expect status">
-			<label class="check-flag"><input type="checkbox" name="tls_skip_verify"> skip TLS verify</label>
-			<label class="check-flag"><input type="checkbox" name="private"> private</label>
-			<label class="check-flag"><input type="checkbox" name="snmp_enabled"> SNMP metrics</label>
-			<input name="snmp_host" placeholder="SNMP host or host:port" aria-label="SNMP host">
+			</select></label>
+			<label class="wide">Target<input name="target" placeholder="http(s) URL or host:port" required></label>
+			<label>Group<input name="group" placeholder="group (optional)"></label>
+			<label>Interval<input name="interval" placeholder="interval (e.g. 30s)"></label>
+			<label>Timeout<input name="timeout" placeholder="timeout (e.g. 5s)"></label>
+			<label>Expect status<input name="expect_status" type="number" min="0" max="599"
+				placeholder="expect status (optional)"></label>
+			<label><input type="checkbox" name="tls_skip_verify"> skip TLS verify</label>
+			<label><input type="checkbox" name="private"> private</label>
+			<label><input type="checkbox" name="snmp_enabled"> SNMP metrics</label>
+			<label class="wide">SNMP host<input name="snmp_host" placeholder="SNMP host or host:port"></label>
 			<button type="submit">Add</button>
 		</form>
 	</details>

@@ -1,37 +1,37 @@
 {{/* New-devices panel (PLAN.md §6): rendered inline AND at
      /fragment/devices. */}}
 {{define "devices"}}
-<h2>New devices</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-device" aria-hidden="true"></span>New devices</h2>
 {{if not .Mikrotik}}
-<p class="muted">Router data unavailable.</p>
+<p class="nc-muted">Router data unavailable.</p>
 {{else if .Mikrotik.Unreachable}}
-<p class="error" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
+<p class="nc-alert" role="alert">Router unreachable: {{.Mikrotik.ErrText}}</p>
 {{else if not .Mikrotik.NewDevices}}
-<p class="muted">No new devices.</p>
+<p class="nc-muted">No new devices.</p>
 {{else}}
 {{/* Collapsible on purpose: the list is usually empty and the
      heading count is what matters at a glance. */}}
 <details>
 	<summary>{{len .Mikrotik.NewDevices}} new device{{if gt (len .Mikrotik.NewDevices) 1}}s{{end}}</summary>
-	<ul class="new-devices">
+	<ul class="nc-list">
 		{{range .Mikrotik.NewDevices}}
-		<li>
-			{{if .Hostname}}<span class="device-name">{{.Hostname}}</span>{{else}}<span class="muted">unknown</span>{{end}}
+		<li class="nc-row device">
+			{{if .Hostname}}<span>{{.Hostname}}</span>{{else}}<span class="nc-muted">unknown</span>{{end}}
 			{{/* Blurred until clicked (owner: privacy on a shared
 			    screen) — the same reveal mechanism as the public IP
 			    and the wifi client list. */}}
-			<span class="number muted secret" data-reveal="{{.MAC}}"
+			<span class="nc-num nc-muted secret" data-reveal="{{.MAC}}"
 				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.MAC}}</span>
 			{{/* The IP is blurred like the MAC (owner: privacy on a
 			    shared screen); the "—" placeholder has nothing to hide
 			    and stays visible. */}}
 			{{if ne .Address "—"}}
-			<span class="number muted secret" data-reveal="{{.Address}}"
+			<span class="nc-num nc-muted secret" data-reveal="{{.Address}}"
 				title="Click to show or hide" role="button" tabindex="0" aria-pressed="false">{{.Address}}</span>
 			{{else}}
-			<span class="number">{{.Address}}</span>
+			<span class="nc-num">{{.Address}}</span>
 			{{end}}
-			<span class="muted">{{.FirstSeenText}}</span>
+			<span class="nc-muted">{{.FirstSeenText}}</span>
 			{{/* Plain form POST, no JS (§6); CrossOriginProtection
 			     wraps the route. */}}
 			<form method="post" action="/api/devices/{{.MAC}}/ack">

@@ -39,16 +39,16 @@ func TestBuildTilesFull(t *testing.T) {
 	if len(tiles) != 4 {
 		t.Fatalf("tiles = %+v, want 4", tiles)
 	}
-	if got := tileFor(t, tiles, "⚡"); got.Value != "4.21 c/kWh" || got.Class != "normal" {
+	if got := tileFor(t, tiles, "bolt"); got.Value != "4.21 c/kWh" || got.Class != "normal" {
 		t.Errorf("price tile = %+v, want 4.21 c/kWh normal", got)
 	}
-	if got := tileFor(t, tiles, "🌐"); !strings.Contains(got.Value, "93.2") || !strings.Contains(got.Value, "18.4") {
+	if got := tileFor(t, tiles, "globe"); !strings.Contains(got.Value, "93.2") || !strings.Contains(got.Value, "18.4") {
 		t.Errorf("wan tile = %+v, want both rates", got)
 	}
-	if got := tileFor(t, tiles, "●"); got.Value != "2/2 up" || got.Sub != "all up" {
+	if got := tileFor(t, tiles, "pulse"); got.Value != "2/2 up" || got.Sub != "all up" {
 		t.Errorf("checks tile = %+v, want 2/2 up", got)
 	}
-	if got := tileFor(t, tiles, "📶"); !strings.Contains(got.Value, "7") || !strings.Contains(got.Sub, "1") {
+	if got := tileFor(t, tiles, "wifi"); !strings.Contains(got.Value, "7") || !strings.Contains(got.Sub, "1") {
 		t.Errorf("wifi tile = %+v, want 7 clients + 1 new device", got)
 	}
 }
@@ -62,14 +62,14 @@ func TestBuildTilesDownCheck(t *testing.T) {
 		}},
 	}
 	tiles := buildTiles(groups, nil, nil)
-	got := tileFor(t, tiles, "●")
+	got := tileFor(t, tiles, "pulse")
 	if got.Value != "1/3 up" || got.Sub != "nas-ssh down" || got.Class != "down" {
 		t.Errorf("checks tile = %+v, want 1/3 up + nas-ssh down", got)
 	}
 }
 
 func TestBuildTilesNoChecks(t *testing.T) {
-	got := tileFor(t, buildTiles(nil, nil, nil), "●")
+	got := tileFor(t, buildTiles(nil, nil, nil), "pulse")
 	if got.Value != "0/0 up" || got.Sub != "no checks configured" {
 		t.Errorf("checks tile = %+v, want 0/0 up + no checks configured", got)
 	}
@@ -82,7 +82,7 @@ func TestBuildTilesUnknownCountsAsUp(t *testing.T) {
 		{Name: "web", Status: checks.StatusUnknown},
 		{Name: "nas", Status: checks.StatusDown},
 	}}}
-	got := tileFor(t, buildTiles(groups, nil, nil), "●")
+	got := tileFor(t, buildTiles(groups, nil, nil), "pulse")
 	if got.Value != "1/2 up" || got.Sub != "nas down" {
 		t.Errorf("checks tile = %+v, want 1/2 up + nas down", got)
 	}
@@ -92,7 +92,7 @@ func TestBuildTilesDegraded(t *testing.T) {
 	// Nil panels and an unreachable router each degrade their tiles to "—"
 	// with a hint; nothing fails.
 	tiles := buildTiles(nil, nil, nil)
-	for _, icon := range []string{"⚡", "🌐", "📶"} {
+	for _, icon := range []string{"bolt", "globe", "wifi"} {
 		got := tileFor(t, tiles, icon)
 		if got.Value != "—" || got.Sub == "" {
 			t.Errorf("tile %s = %+v, want — with a hint", icon, got)
@@ -100,7 +100,7 @@ func TestBuildTilesDegraded(t *testing.T) {
 	}
 
 	unreachable := &mikrotik.Panel{Unreachable: true, ErrText: "connect: refused"}
-	for _, icon := range []string{"🌐", "📶"} {
+	for _, icon := range []string{"globe", "wifi"} {
 		got := tileFor(t, buildTiles(nil, nil, unreachable), icon)
 		if got.Value != "—" || got.Sub != "router unreachable" {
 			t.Errorf("tile %s = %+v, want — router unreachable", icon, got)
@@ -108,16 +108,16 @@ func TestBuildTilesDegraded(t *testing.T) {
 	}
 
 	noData := &electricity.Panel{}
-	got := tileFor(t, buildTiles(nil, noData, nil), "⚡")
+	got := tileFor(t, buildTiles(nil, noData, nil), "bolt")
 	if got.Value != "—" || got.Sub != "no prices yet" {
 		t.Errorf("price tile = %+v, want — no prices yet", got)
 	}
 
 	waiting := &mikrotik.Panel{} // reachable, nothing polled yet
-	if got := tileFor(t, buildTiles(nil, nil, waiting), "🌐"); got.Sub != "waiting for the first poll" {
+	if got := tileFor(t, buildTiles(nil, nil, waiting), "globe"); got.Sub != "waiting for the first poll" {
 		t.Errorf("wan tile = %+v, want the waiting hint", got)
 	}
-	if got := tileFor(t, buildTiles(nil, nil, waiting), "📶"); got.Sub != "waiting for the first poll" {
+	if got := tileFor(t, buildTiles(nil, nil, waiting), "wifi"); got.Sub != "waiting for the first poll" {
 		t.Errorf("wifi tile = %+v, want the waiting hint", got)
 	}
 
@@ -127,10 +127,10 @@ func TestBuildTilesDegraded(t *testing.T) {
 		Health: mikrotik.Health{HasData: true, Model: "hEX"},
 		WiFi:   mikrotik.WiFi{Count: 3},
 	}
-	if got := tileFor(t, buildTiles(nil, nil, polled), "🌐"); got.Sub != "waiting for the first rate" {
+	if got := tileFor(t, buildTiles(nil, nil, polled), "globe"); got.Sub != "waiting for the first rate" {
 		t.Errorf("wan tile = %+v, want the rate hint", got)
 	}
-	if got := tileFor(t, buildTiles(nil, nil, polled), "📶"); got.Value != "3 wifi clients" {
+	if got := tileFor(t, buildTiles(nil, nil, polled), "wifi"); got.Value != "3 clients" {
 		t.Errorf("wifi tile = %+v, want the known count", got)
 	}
 }

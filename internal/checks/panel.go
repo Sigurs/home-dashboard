@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,8 +47,16 @@ type CheckStatus struct {
 	TLSSkipVerify bool
 	SNMPEnabled   bool
 	SNMPHost      string
-	MetricsText   string // the second line; empty when SNMP is off or not read yet
-	MetricsDetail string // its tooltip: every disk, or why the read failed
+	Metrics       []Metric // the second line; nil when SNMP is off, not read yet or failed
+	MetricsText   string   // shown in its place when the latest read failed
+	MetricsDetail string   // the line's tooltip: every disk, or why the read failed
+}
+
+// Metric is one labelled percentage. Percent is nil when the host did not
+// report it.
+type Metric struct {
+	Label   string
+	Percent *int
 }
 
 // CheckGroup is the checks sharing one group field; Name "" is the
@@ -120,30 +129,21 @@ func UnknownPanel(checks []config.Check) []CheckGroup {
 	return panelFrom(stored, nil, nil, nil)
 }
 
-// metricsLine is the text and tooltip of a check's metrics line. Both are
-// empty when the result holds no SNMP read at all (SNMP was switched on
-// after that run).
-func metricsLine(r store.CheckResult) (text, detail string) {
+// setMetrics fills in the check's metrics line: the values, or a message when
+// the read failed. It stays empty when the result holds no SNMP read at all
+// (SNMP was switched on after that run).
+func (st *CheckStatus) setMetrics(r store.CheckResult) {
 	switch {
 	case r.MetricsError == errNoCredentials:
 		// A setup mistake rather than a host problem: say it openly.
-		return "Metrics unavailable: " + r.MetricsError, r.MetricsError
+		st.MetricsText, st.MetricsDetail = "Metrics unavailable: "+r.MetricsError, r.MetricsError
 	case r.MetricsError != "":
-		return "Metrics unavailable", r.MetricsError
-	case r.CPUPct == nil && r.MemPct == nil && r.DiskPct == nil:
-		return "", ""
+		st.MetricsText, st.MetricsDetail = "Metrics unavailable", r.MetricsError
+	case r.CPUPct != nil || r.MemPct != nil || r.DiskPct != nil:
+		disk := strings.TrimSpace("Disk " + r.DiskName)
+		st.Metrics = []Metric{{"CPU", r.CPUPct}, {"RAM", r.MemPct}, {disk, r.DiskPct}}
+		st.MetricsDetail = r.DiskDetail
 	}
-	pct := func(v *int) string {
-		if v == nil {
-			return "—"
-		}
-		return fmt.Sprintf("%d%%", *v)
-	}
-	text = fmt.Sprintf("CPU %s · RAM %s · Disk %s", pct(r.CPUPct), pct(r.MemPct), pct(r.DiskPct))
-	if r.DiskName != "" {
-		text += " " + r.DiskName
-	}
-	return text, r.DiskDetail
 }
 
 // panelFrom groups the checks and fills in their status from the latest
@@ -170,7 +170,7 @@ func panelFrom(checks []store.Check, latest map[string]store.CheckResult, uptime
 			st.LatencyText = fmt.Sprintf("%d ms", r.LatencyMS)
 			st.Detail = r.Detail
 			if c.SNMPEnabled {
-				st.MetricsText, st.MetricsDetail = metricsLine(r)
+				st.setMetrics(r)
 			}
 		}
 		if pct, ok := uptime[c.Name]; ok {

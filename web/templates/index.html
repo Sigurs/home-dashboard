@@ -9,42 +9,44 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Home dashboard</title>
+	<link rel="stylesheet" href="/static/night-city/night-city.css">
 	<link rel="stylesheet" href="/static/app.css">
 </head>
-<body class="dashboard-page">
-	{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<body class="nc dashboard-page">
+	{{if .Error}}<p class="nc-alert" role="alert">{{.Error}}</p>{{end}}
 
-	<header class="topbar">
+	<header class="nc-topbar">
+		<span class="nc-icon nc-icon-city nc-icon-l" aria-hidden="true"></span>
 		<nav aria-label="Short links">
 			<ul id="shortlinks-list" class="chips">
 				{{range .ShortLinks}}
-				<li class="chip" data-id="{{.ID}}" data-search="{{.Title}} {{.URL}}">
-					<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
+				<li class="nc-chip chip" data-id="{{.ID}}" data-search="{{.Title}} {{.URL}}">
+					<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 					<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
 						src="{{faviconURL .IconURL .URL}}">
 					<a href="{{.URL}}">{{.Title}}</a>
 					<details class="edit-only item-edit">
-						<summary aria-label="Edit {{.Title}}">✎</summary>
-						<form method="post" action="/shortlinks/{{.ID}}">
-							<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
-							<input name="url" value="{{.URL}}" required aria-label="URL">
-							<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)" aria-label="Icon URL">
-							<button type="submit">Save</button>
+						<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
+						<form class="nc-popover nc-form" method="post" action="/shortlinks/{{.ID}}">
+							<label>Title<input name="title" value="{{.Title}}" required maxlength="100"></label>
+							<label>URL<input name="url" value="{{.URL}}" required></label>
+							<label>Icon URL<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)"></label>
+							<button type="submit" class="nc-primary">Save</button>
 						</form>
 					</details>
 					<form class="edit-only" method="post" action="/shortlinks/{{.ID}}/delete"
 						data-confirm="Delete {{.Title}}?">
-						<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+						<button type="submit" class="nc-iconbtn" aria-label="Delete {{.Title}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 					</form>
 				</li>
 				{{end}}
 				<li class="edit-only add-new">
 					<details>
-						<summary aria-label="Add short link">+</summary>
-						<form method="post" action="/shortlinks">
-							<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
-							<input name="url" placeholder="https://…" required aria-label="URL">
-							<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
+						<summary class="nc-iconbtn" aria-label="Add short link"><span class="nc-icon nc-icon-plus" aria-hidden="true"></span></summary>
+						<form class="nc-popover nc-form" method="post" action="/shortlinks">
+							<label>Title<input name="title" placeholder="title" required maxlength="100"></label>
+							<label>URL<input name="url" placeholder="https://…" required></label>
+							<label>Icon URL<input name="icon_url" placeholder="icon url (optional)"></label>
 							<button type="submit">Add</button>
 						</form>
 					</details>
@@ -52,37 +54,37 @@
 			</ul>
 			{{/* §7 top bar: [+] turns on edit mode, which reveals the add
 			     form; a label for the checkbox works without JavaScript. */}}
-			<label for="edit-toggle" class="icon-btn" title="Add — shows the add form">+</label>
+			<label for="edit-toggle" class="nc-iconbtn" title="Add — shows the add form"><span class="nc-icon nc-icon-plus" aria-hidden="true"></span></label>
 		</nav>
-		<div class="topbar-right">
+		<div class="topbar-right nc-end">
 			{{/* data-websearch carries the configured web-search fallback
 			     (the owner's SearXNG base URL) to app.js; empty = none. */}}
 			<input type="search" id="search" placeholder="/ search…" autocomplete="off"
 				aria-label="Search bookmarks and short links"
 				data-websearch="{{.WebSearchURL}}">
-			<input type="checkbox" id="edit-toggle" class="visually-hidden">
-			<label for="edit-toggle" class="icon-btn" title="Edit mode">✎</label>
+			<input type="checkbox" id="edit-toggle" class="nc-sr" aria-label="Edit mode">
+			<label for="edit-toggle" class="nc-iconbtn" title="Edit mode"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></label>
 			{{/* Export/import as a top-bar popover (owner: edit mode must
 			     not change the layout — a popover, not a new panel). */}}
 			<details class="edit-only topbar-data">
-				<summary class="icon-btn" title="Export / import" aria-label="Export and import">⋯</summary>
-				<div class="popover">
+				<summary class="nc-iconbtn" title="Export / import" aria-label="Export and import"><span class="nc-icon nc-icon-more" aria-hidden="true"></span></summary>
+				<div class="nc-popover">
 					<p><a href="/api/export">Export as JSON</a></p>
 					{{/* The confirm text names the todos condition
 					     explicitly: an import without a "todos" key
 					     leaves the stored todos untouched. */}}
-					<form method="post" action="/api/import"
+					<form class="nc-form" method="post" action="/api/import"
 						data-confirm="Replace short links, bookmarks — and todos when the JSON contains them — with the imported JSON?">
-						<label for="import-json">Import JSON</label>
-						<textarea id="import-json" name="json" rows="6" required
-							placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}],"todos":[{"title":…,"due_date":…,"priority":…,"done":…}]}'></textarea>
+						<label>Import JSON
+						<textarea name="json" rows="6" required
+							placeholder='{"shortlinks":[…],"groups":[{"name":…,"bookmarks":[…]}],"todos":[{"title":…,"due_date":…,"priority":…,"done":…}]}'></textarea></label>
 						<button type="submit">Import</button>
 					</form>
 				</div>
 			</details>
 			{{/* The about page (PLAN.md §9): version + license list. A
 			     plain anchor, so it works without JavaScript. */}}
-			<a href="/about" class="icon-btn" title="About">ⓘ</a>
+			<a href="/about" class="nc-iconbtn" title="About" aria-label="About"><span class="nc-icon nc-icon-info" aria-hidden="true"></span></a>
 		</div>
 	</header>
 
@@ -100,61 +102,60 @@
 			<section class="bookmarks-area" aria-label="Bookmark groups">
 				<div id="groups-grid" class="groups-grid">
 					{{range .Groups}}
-					<section class="panel group" data-id="{{.ID}}" data-search="{{.Name}}">
-						<h2>{{.Name}}
-							<span class="edit-only group-actions">
-								<span class="drag-handle" aria-hidden="true">⠿</span>
+					<section class="nc-panel group" data-id="{{.ID}}" data-search="{{.Name}}">
+						<h2 class="nc-title"><span class="nc-icon nc-icon-book" aria-hidden="true"></span>{{.Name}}</h2>
+							<span class="edit-only row-actions group-actions">
+								<span class="drag-handle" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 								<details class="item-edit">
-									<summary aria-label="Rename group">✎</summary>
-									<form method="post" action="/groups/{{.ID}}">
-										<input name="name" value="{{.Name}}" required maxlength="100" aria-label="Group name">
-										<button type="submit">Save</button>
+									<summary class="nc-iconbtn" aria-label="Rename group"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
+									<form class="nc-popover nc-form" method="post" action="/groups/{{.ID}}">
+										<label>Group name<input name="name" value="{{.Name}}" required maxlength="100"></label>
+										<button type="submit" class="nc-primary">Save</button>
 									</form>
 								</details>
 								<form method="post" action="/groups/{{.ID}}/delete"
 									data-confirm="Delete group {{.Name}} and all its bookmarks?">
-									<button type="submit" aria-label="Delete group {{.Name}}">🗑</button>
+									<button type="submit" class="nc-iconbtn" aria-label="Delete group {{.Name}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 								</form>
 							</span>
-						</h2>
-						<ul class="bookmarks" data-group-id="{{.ID}}">
+						<ul class="bookmarks nc-list" data-group-id="{{.ID}}">
 							{{range .Bookmarks}}
-							<li class="bookmark" data-id="{{.ID}}"
+							<li class="nc-row bookmark" data-id="{{.ID}}"
 								data-search="{{.Title}} {{.URL}} {{.Description}}">
-								<span class="drag-handle edit-only" aria-hidden="true">⠿</span>
+								<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 								<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
 									src="{{faviconURL .IconURL .URL}}">
 								<div>
 									<a href="{{.URL}}">{{.Title}}</a>
-									{{if .Description}}<p class="muted description">{{.Description}}</p>{{end}}
+									{{if .Description}}<p class="nc-muted description">{{.Description}}</p>{{end}}
 								</div>
-								<span class="edit-only bookmark-actions">
+								<span class="edit-only row-actions">
 									<details class="item-edit">
-										<summary aria-label="Edit {{.Title}}">✎</summary>
-										<form method="post" action="/bookmarks/{{.ID}}">
-											<input name="title" value="{{.Title}}" required maxlength="100" aria-label="Title">
-											<input name="url" value="{{.URL}}" required aria-label="URL">
-											<input name="description" value="{{.Description}}" aria-label="Description">
-											<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)" aria-label="Icon URL">
-											<button type="submit">Save</button>
+										<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
+										<form class="nc-popover nc-form" method="post" action="/bookmarks/{{.ID}}">
+											<label>Title<input name="title" value="{{.Title}}" required maxlength="100"></label>
+											<label>URL<input name="url" value="{{.URL}}" required></label>
+											<label>Description<input name="description" value="{{.Description}}"></label>
+											<label>Icon URL<input name="icon_url" value="{{.IconURL}}" placeholder="icon url (optional)"></label>
+											<button type="submit" class="nc-primary">Save</button>
 										</form>
 									</details>
 									<form class="edit-only" method="post" action="/bookmarks/{{.ID}}/delete"
 										data-confirm="Delete {{.Title}}?">
-										<button type="submit" aria-label="Delete {{.Title}}">🗑</button>
+										<button type="submit" class="nc-iconbtn" aria-label="Delete {{.Title}}"><span class="nc-icon nc-icon-trash" aria-hidden="true"></span></button>
 									</form>
 								</span>
 							</li>
 							{{end}}
 							<li class="edit-only add-new">
 								<details>
-									<summary aria-label="Add bookmark">+</summary>
-									<form method="post" action="/bookmarks">
+									<summary class="nc-iconbtn" aria-label="Add bookmark"><span class="nc-icon nc-icon-plus" aria-hidden="true"></span></summary>
+									<form class="nc-popover nc-form" method="post" action="/bookmarks">
 										<input type="hidden" name="group_id" value="{{.ID}}">
-										<input name="title" placeholder="title" required maxlength="100" aria-label="Title">
-										<input name="url" placeholder="https://…" required aria-label="URL">
-										<input name="description" placeholder="description (optional)" aria-label="Description">
-										<input name="icon_url" placeholder="icon url (optional)" aria-label="Icon URL">
+										<label>Title<input name="title" placeholder="title" required maxlength="100"></label>
+										<label>URL<input name="url" placeholder="https://…" required></label>
+										<label>Description<input name="description" placeholder="description (optional)"></label>
+										<label>Icon URL<input name="icon_url" placeholder="icon url (optional)"></label>
 										<button type="submit">Add</button>
 									</form>
 								</details>
@@ -172,16 +173,16 @@
 			{{/* Todos panel (owner request). Deliberately NOT a live
 			     /fragment section: the periodic swap would clobber
 			     in-progress edits and open popovers. */}}
-			<section class="panel todos" aria-label="Todos">
+			<section class="nc-panel todos" aria-label="Todos">
 				{{template "todos" .}}
 			</section>
 		</div>
 
-		<section class="panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
+		<section class="nc-panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
 			{{template "checks" .}}
 		</section>
 
-		<section class="panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity prices">
+		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity prices">
 			{{template "electricity" .}}
 		</section>
 
@@ -189,19 +190,19 @@
 		     instead of failing the page: a nil panel means the panel's
 		     database query failed (logged server-side); Unreachable means
 		     the last poll failed and the error is remembered in memory. */}}
-		<section class="panel router-internet" data-refresh="10" data-fragment="internet" aria-label="Internet">
+		<section class="nc-panel router-internet" data-refresh="10" data-fragment="internet" aria-label="Internet">
 			{{template "internet" .}}
 		</section>
 
-		<section class="panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
+		<section class="nc-panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
 			{{template "wifi" .}}
 		</section>
 
-		<section class="panel router-health" data-refresh="60" data-fragment="health" aria-label="Router health">
+		<section class="nc-panel router-health" data-refresh="60" data-fragment="health" aria-label="Router health">
 			{{template "health" .}}
 		</section>
 
-		<section class="panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">
+		<section class="nc-panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">
 			{{template "devices" .}}
 		</section>
 	</main>
