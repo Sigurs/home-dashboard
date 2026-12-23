@@ -20,6 +20,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/github"
+	"github.com/sigurs/home-dashboard/internal/icons"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/todos"
@@ -34,8 +35,7 @@ const maxImportBody = 4 << 20
 // fragments render from); parsed once, template.Must panics on a broken
 // template, which is what we want for templates that are part of the code.
 var indexTmpl = template.Must(
-	template.New("index.html").Funcs(template.FuncMap{"faviconURL": faviconURL}).
-		ParseFS(web.FS, "templates/*.html"))
+	template.New("index.html").ParseFS(web.FS, "templates/*.html"))
 
 // fragmentNames is the fixed whitelist of the §7 live sections: the
 // /fragment/{name} handler renders exactly these named templates, and
@@ -44,19 +44,6 @@ var fragmentNames = map[string]bool{
 	"tiles": true, "checks": true, "electricity": true,
 	"internet": true, "wifi": true, "devices": true,
 	"prs": true,
-}
-
-// faviconURL implements the §6 icon rule: the stored icon, or the site's
-// favicon.ico when icon_url is empty.
-func faviconURL(iconURL, linkURL string) string {
-	if iconURL != "" {
-		return iconURL
-	}
-	u, err := url.Parse(linkURL)
-	if err != nil || u.Host == "" {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host + "/favicon.ico"
 }
 
 // groupData is a bookmark group with its bookmarks nested for the template.
@@ -77,6 +64,17 @@ type pageData struct {
 	Mikrotik     *mikrotik.Panel
 	PRs          github.Panel
 	WebSearchURL string // the search box's web-search fallback; empty = none
+	Icons        map[string]store.LinkIcon
+}
+
+// IconSrc returns where the browser loads a link's icon from: the stored
+// copy, or the icon's own address when there is none.
+func (d pageData) IconSrc(iconURL, linkURL string) string {
+	source := icons.FaviconURL(iconURL, linkURL)
+	if icon, ok := d.Icons[source]; ok {
+		return "/icons/" + icon.Hash
+	}
+	return source
 }
 
 // Register adds every link route to mux. Every route that changes data is
@@ -86,9 +84,10 @@ type pageData struct {
 // cfg is the whole configuration: the index renders the status checks and
 // the electricity panel from it. The poller feeds the three router panels
 // (nil = the poller never started; the panels then show no data yet), prs the
-// pull request panel.
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller, prs *github.Poller) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller, prs: prs}
+// pull request panel. refreshIcons (buffered, capacity 1) tells internal/icons
+// that a link was stored.
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller, prs *github.Poller, refreshIcons chan struct{}) {
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller, prs: prs, refreshIcons: refreshIcons}
 
 	mux.HandleFunc("GET /{$}", s.index)
 	// Fragment refresh (§7): each live section, standalone. A read-only
@@ -125,6 +124,20 @@ type server struct {
 	cfg    *config.Config
 	poller *mikrotik.Poller
 	prs    *github.Poller
+
+	refreshIcons chan struct{}
+}
+
+// linkStored wakes the icon fetcher after a link was stored without an error.
+// Non-blocking: a full channel means that a run is already pending.
+func (s *server) linkStored(err error) {
+	if err != nil {
+		return
+	}
+	select {
+	case s.refreshIcons <- struct{}{}:
+	default:
+	}
 }
 
 // --- index page and fragments ------------------------------------------------
@@ -220,12 +233,19 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 		todoPanel = todos.Panel{}
 	}
 
+	// Without the stored icons the page uses the icons' own addresses.
+	linkIcons, err := store.ListLinkIcons(r.Context(), s.pool)
+	if err != nil {
+		slog.Error("link icons", "err", err)
+	}
+
 	data = pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
 		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
 		PRs:          s.prs.PanelData(),
 		Todos:        todoPanel,
 		Tiles:        buildTiles(checkGroups, elecPanel, mikrotikPanel),
-		WebSearchURL: s.cfg.WebSearchURL}
+		WebSearchURL: s.cfg.WebSearchURL,
+		Icons:        linkIcons}
 	for _, g := range groups {
 		gd := groupData{BookmarkGroup: g}
 		for _, b := range bookmarks {
@@ -279,6 +299,7 @@ func (s *server) createShortLink(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := store.CreateShortLink(r.Context(), s.pool,
 		r.FormValue("title"), r.FormValue("url"), r.FormValue("icon_url"))
+	s.linkStored(err)
 	formRedirect(w, r, err)
 }
 
@@ -293,6 +314,7 @@ func (s *server) updateShortLink(w http.ResponseWriter, r *http.Request) {
 	}
 	err := store.UpdateShortLink(r.Context(), s.pool, id,
 		r.FormValue("title"), r.FormValue("url"), r.FormValue("icon_url"))
+	s.linkStored(err)
 	formRedirect(w, r, err)
 }
 
@@ -346,6 +368,7 @@ func (s *server) createBookmark(w http.ResponseWriter, r *http.Request) {
 	_, err = store.CreateBookmark(r.Context(), s.pool, groupID,
 		r.FormValue("title"), r.FormValue("url"),
 		r.FormValue("description"), r.FormValue("icon_url"))
+	s.linkStored(err)
 	formRedirect(w, r, err)
 }
 
@@ -361,6 +384,7 @@ func (s *server) updateBookmark(w http.ResponseWriter, r *http.Request) {
 	err := store.UpdateBookmark(r.Context(), s.pool, id,
 		r.FormValue("title"), r.FormValue("url"),
 		r.FormValue("description"), r.FormValue("icon_url"))
+	s.linkStored(err)
 	formRedirect(w, r, err)
 }
 
@@ -480,6 +504,7 @@ func (s *server) importJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = s.doImport(r, body)
+		s.linkStored(err)
 	}
 
 	switch {

@@ -69,6 +69,12 @@ document.addEventListener("error", (ev) => {
   badge.setAttribute("aria-hidden", "true");
   img.replaceWith(badge);
 }, true);
+// An icon that failed before the listener existed is loaded again, so that a
+// second failure reaches it. Not replaced at once: a working SVG without a
+// size can have the width 0 too.
+for (const img of document.querySelectorAll("img[data-letter]")) {
+  if (img.complete && img.naturalWidth === 0) img.src = img.src;
+}
 
 // --- edit mode ---------------------------------------------------------------
 // The checkbox itself drives CSS visibility (:has), so edit mode works

@@ -1484,6 +1484,35 @@ three.
 - **"Electricity" is titled "Electricity cost"**; the fragment and config keys keep
   their names.
 
+### Post-plan: icons served by the dashboard (owner request, OpenSpec change `cached-link-icons`)
+
+2026-12-23. Owner: *"Top bar icons don't load sometimes - or they take longer to
+load than other parts of the page."* The browser fetched each icon from its own
+site, 160-290 ms against 21 ms for the page.
+
+- **Copies in Postgres** (`link_icons`), fetched by `internal/icons` in the
+  background and served as `/icons/<SHA-256 of the image>`. A new image gets a new
+  URL, so browsers keep each one for a year. The page never waits for a fetch.
+- **Without a copy the icon's own address is used**, as before. Which icons that
+  concerns is in the README.
+- **SVG is never copied:** it can contain scripts, which would run with the
+  dashboard's rights when somebody opens the icon itself.
+- **The target address is checked when connecting**, after name resolution, so
+  redirects and changing names cannot get around it. Refused: loopback, link-local,
+  unspecified and multicast. Redirect targets get no `Referer`.
+- **Logs** name the host and a fixed reason, never the icon's address or Go's error,
+  because both can contain a secret.
+- **Icons that failed before `app.js` ran** stayed blank. The script now loads them
+  again, and a second failure gives the letter badge. Icons no longer load lazily.
+- **`app.js` line budget** raised from 450 to 460; the file has 456 lines.
+- **Accepted risks.** Anyone who can open the page can make the server send a GET to
+  a private address, its own database host included, as with status checks. Only an
+  image comes back to the page. An image that only the server can reach becomes
+  visible to everybody who can open the page. IPv6 metadata addresses in private
+  ranges are not refused.
+- **Checked in Chromium** in a container, against a temporary stack, including a
+  working SVG without a size: it keeps its image.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

@@ -17,6 +17,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
 	"github.com/sigurs/home-dashboard/internal/github"
+	"github.com/sigurs/home-dashboard/internal/icons"
 	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
@@ -125,8 +126,14 @@ func run(configPath string) {
 	// The pull request poller shares the same context.
 	prs := github.Start(ctx, cfg.GitHub)
 
+	// The icon fetcher shares the same context. The channel carries the
+	// "link stored" signal to it, like reload above.
+	refreshIcons := make(chan struct{}, 1)
+	icons.Start(ctx, pool, refreshIcons)
+
 	mux := web.NewMux(pool)
-	links.Register(mux, pool, cfg, poller, prs)
+	links.Register(mux, pool, cfg, poller, prs, refreshIcons)
+	icons.Register(mux, pool)
 	todos.Register(mux, pool)
 	checks.Register(mux, pool, reload)
 	// The about page needs neither the database nor the config (§9).

@@ -146,7 +146,7 @@ func TestIndexUnreachableRouterDegrades(t *testing.T) {
 	poller.PollOnce(context.Background())
 
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{}, poller, github.NewPoller(config.GitHub{}))
+	Register(mux, testPool, &config.Config{}, poller, github.NewPoller(config.GitHub{}), nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {

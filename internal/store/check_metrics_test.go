@@ -13,12 +13,13 @@ import (
 // version 4 database that already holds a check and a result.
 func TestMigrateMetricsOnExistingDatabase(t *testing.T) {
 	ctx, pool := newCheckDB(t)
-	// Rewind to version 4: drop what 005 adds and forget its version.
+	// Rewind to version 4: drop what 005 and 006 add and forget their versions.
 	for _, sql := range []string{
 		`ALTER TABLE checks DROP COLUMN snmp_enabled, DROP COLUMN snmp_host`,
 		`ALTER TABLE check_results DROP COLUMN cpu_pct, DROP COLUMN mem_pct, DROP COLUMN disk_pct,
 			DROP COLUMN disk_name, DROP COLUMN disk_detail, DROP COLUMN metrics_error`,
-		`DELETE FROM schema_migrations WHERE version = 5`,
+		`DROP TABLE link_icons`,
+		`DELETE FROM schema_migrations WHERE version >= 5`,
 		`INSERT INTO checks (name, type, target) VALUES ('NAS', 'tcp', 'nas.lan:22')`,
 		`INSERT INTO check_results (check_name, checked_at, ok, latency_ms, detail)
 			VALUES ('NAS', now(), true, 12, 'ok')`,
