@@ -316,7 +316,7 @@ mode is off afterwards.
 
 #### Scenario: change outside edit mode
 
-- **WHEN** the user adds a todo while edit mode is off
+- **WHEN** the user acknowledges a new device while edit mode is off
 - **THEN** edit mode is off after the page load
 
 #### Scenario: site data blocked
