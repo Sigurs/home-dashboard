@@ -1477,8 +1477,9 @@ three.
   its CPU load and memory are available as SNMP host metrics, if a status check for
   the router has SNMP on. Model, RouterOS version, uptime and temperature are no
   longer shown.
-- **Internet took its place**, and wifi clients spans two rows beside Internet and
-  new devices, so the grid has no hole.
+- **Internet took its place**, with wifi clients beside Internet and new devices.
+  The grid's last row takes all spare height, so opening the client list resizes
+  no other panel.
 - **The tiles' "a poll has landed" signal** came from the health data and is now
   `Panel.Polled`.
 - **"Electricity" is titled "Electricity cost"**; the fragment and config keys keep

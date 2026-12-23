@@ -45,6 +45,9 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 			"left checks electricity"
 			"left wifi internet"
 			"left wifi devices";
+		/* The last row takes all spare height: opening a list or a long left
+		   column must not resize the panels above it. */
+		grid-template-rows: repeat(3, auto) 1fr;
 	}
 
 	.tiles { grid-area: tiles; }
@@ -52,8 +55,8 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 	.status-checks { grid-area: checks; }
 	.electricity { grid-area: electricity; }
 	.router-internet { grid-area: internet; }
-	.router-wifi { grid-area: wifi; }
-	.router-devices { grid-area: devices; }
+	.router-wifi { grid-area: wifi; align-self: start; }
+	.router-devices { grid-area: devices; align-self: start; }
 }
 
 @media (min-width: 801px) and (max-width: 1100px) {
@@ -65,6 +68,7 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 			"left electricity"
 			"wifi internet"
 			"wifi devices";
+		grid-template-rows: repeat(4, auto) 1fr;
 	}
 	.nc-stat { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
 	.nc-stat-value { font-size: 0.9375rem; }
