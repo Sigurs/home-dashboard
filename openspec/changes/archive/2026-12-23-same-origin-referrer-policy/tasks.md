@@ -15,5 +15,5 @@
   - the posts carry the page's real `Origin` and no `Sec-Fetch-Site`
   - a form on a page served from another origin, and one in a sandboxed iframe, get 403 and change nothing
   - a followed link to another origin arrives there without a `Referer`
-- [ ] 2.2 Remove the temporary stack with its volumes, its images and the copied compose file; verify that the user's deployment still runs and `git status` shows only the intended files.
+- [x] 2.2 Remove the temporary stack with its volumes, its images and the copied compose file; verify that the user's deployment still runs and `git status` shows only the intended files.
 - [x] 2.3 Run `./build.sh lint`, `./build.sh test`, `./build.sh image` and `./build.sh scan`; verify that all pass. Never run `./build.sh up`, `down`, `smoke`, `all` or `deploy`.
