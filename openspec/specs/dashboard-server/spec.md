@@ -27,8 +27,9 @@ phase-1 static 200 is replaced by the database-ping gate from PLAN.md §6.)
 
 The server SHALL serve `GET /` and return an HTML page with HTTP 200, rendered
 from the embedded template with the data from the database: the short-link top
-bar (with add control, search box, edit-mode toggle and an about link — the
-ⓘ icon at the right end pointing at `/about`), the summary tiles row
+bar (with search box, edit-mode toggle, an add control in edit mode only and
+an about link — the ⓘ icon at the right end pointing at `/about`), the summary
+tiles row
 (electricity price, WAN rates, checks up/total, wifi and new-device counts),
 the bookmark groups with their bookmarks, the todos panel rendered directly
 under the bookmark groups in the left column (one row per todo: title,
