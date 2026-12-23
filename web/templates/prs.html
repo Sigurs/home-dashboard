@@ -1,0 +1,31 @@
+{{/* Pull requests (openspec change github-prs-panel): rendered inline AND at
+     /fragment/prs. Read-only: links to GitHub, no forms. The title is in
+     index.html, outside this part, which is what scrolls: a refresh then
+     keeps the scroll position. */}}
+{{define "prs"}}
+{{if .PRs.Error}}<p class="nc-alert" role="alert">{{.PRs.Error}}</p>{{end}}
+{{range .PRs.Notes}}<p class="nc-muted">{{.}}</p>{{end}}
+{{if .PRs.Message}}<p class="nc-muted">{{.PRs.Message}}</p>{{end}}
+{{if .PRs.Rows}}
+<ul class="nc-list">
+	{{range .PRs.Rows}}
+	<li class="nc-row pr">
+		{{/* Private repositories: the number is the link; the repository and
+		     the title are blurred until clicked, like the public IP. They
+		     share a data-reveal key, so one click shows both. The text stays
+		     in the HTML: a visual hide, not a security boundary. */}}
+		<span class="pr-repo"><span class="nc-icon nc-icon-{{.Mark}}" role="img" aria-label="{{.Status}}" title="{{.Status}}: {{.Reason}}"></span>
+			<span{{if .Private}} class="secret" data-reveal="{{.URL}}" title="Click to show or hide"{{end}}>{{.Repo}}</span></span>
+		<span class="pr-meta">{{.Author}} · {{.Age}}</span>
+		{{if .Private}}
+		<span class="pr-title"><a href="{{.URL}}">#{{.Number}}</a>
+			<span class="secret" data-reveal="{{.URL}}" title="Click to show or hide" role="button" tabindex="0"
+				aria-pressed="false" aria-label="Show private pull request #{{.Number}}">{{.Title}}</span></span>
+		{{else}}
+		<span class="pr-title"><a href="{{.URL}}">#{{.Number}} {{.Title}}</a></span>
+		{{end}}
+	</li>
+	{{end}}
+</ul>
+{{end}}
+{{end}}

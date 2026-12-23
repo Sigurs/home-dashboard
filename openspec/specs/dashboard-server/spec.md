@@ -237,7 +237,7 @@ hint instead of failing the tile or the page.
 ### Requirement: Live fragment refresh
 
 Every live section (the tiles row, status checks, electricity, internet,
-wifi, health and new devices — the recorded fragment set) SHALL be rendered
+wifi, health, new devices and pull requests — the recorded fragment set) SHALL be rendered
 both inline on the index page and as a standalone HTML fragment at
 `GET /fragment/<name>`, rendered from the same named template partial. Each
 fragment endpoint SHALL be a read-only same-origin GET returning 200 with
@@ -340,3 +340,19 @@ that forms in it look and work as usual, and SHALL keep its text.
 
 - **WHEN** the server goes away while edit mode is on, and edit mode is turned off after ten minutes
 - **THEN** each section is marked when its first refresh after that fails
+
+### Requirement: Pull request panel on the index page
+
+The index page SHALL show the pull request panel directly below the todos panel, in the same
+column and with the same width, on every screen size. A long list SHALL scroll inside the
+panel. The panel SHALL render without JavaScript.
+
+#### Scenario: panel is present
+
+- **WHEN** the index page is rendered, with GitHub configured or not
+- **THEN** the body contains the pull request section with its rows or a message
+
+#### Scenario: long list
+
+- **WHEN** 40 pull requests are open
+- **THEN** the panel keeps its maximum height and its list scrolls, also with the keyboard

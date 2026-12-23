@@ -16,6 +16,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
+	"github.com/sigurs/home-dashboard/internal/github"
 	"github.com/sigurs/home-dashboard/internal/links"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
@@ -121,8 +122,11 @@ func run(configPath string) {
 	// it between poll cycles.
 	poller := mikrotik.Start(ctx, pool, cfg)
 
+	// The pull request poller shares the same context.
+	prs := github.Start(ctx, cfg.GitHub)
+
 	mux := web.NewMux(pool)
-	links.Register(mux, pool, cfg, poller)
+	links.Register(mux, pool, cfg, poller, prs)
 	todos.Register(mux, pool)
 	checks.Register(mux, pool, reload)
 	// The about page needs neither the database nor the config (§9).

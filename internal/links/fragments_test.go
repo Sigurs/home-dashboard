@@ -11,8 +11,8 @@ import (
 // The fragment refresh (§7): every live section is also served standalone at
 // /fragment/<name>, rendered from the same template partial the index uses.
 
-// fragmentNamesAll lists the seven live sections in one place for the tests.
-var fragmentNamesAll = []string{"tiles", "checks", "electricity", "internet", "wifi", "health", "devices"}
+// fragmentNamesAll lists the live sections in one place for the tests.
+var fragmentNamesAll = []string{"tiles", "checks", "electricity", "internet", "wifi", "health", "devices", "prs"}
 
 // seedPanelData fills the tables the live fragments render from: one price
 // slot covering now (so the electricity panel has data) and two wan_samples
@@ -114,5 +114,15 @@ func TestElectricityFragmentDegrades(t *testing.T) {
 	// The tiles fragment degrades its price tile the same way.
 	if body := get(t, "/fragment/tiles").Body.String(); !strings.Contains(body, "no prices yet") {
 		t.Errorf("tiles fragment lost its degraded price tile: %.300q", body)
+	}
+}
+
+// The pull request panel is on the page even when GitHub is not configured.
+func TestPullRequestPanelUnconfigured(t *testing.T) {
+	resetTables(t)
+	for _, path := range []string{"/", "/fragment/prs"} {
+		if body := get(t, path).Body.String(); !strings.Contains(body, "set github.accounts") {
+			t.Errorf("%s does not say that GitHub is not configured", path)
+		}
 	}
 }

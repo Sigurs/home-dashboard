@@ -28,8 +28,8 @@ SHALL have a default: `listen` `:8080`, `timezone` `Europe/Helsinki`, and the
 
 The server SHALL expand `${VAR}` references in the raw config text against
 the process environment before parsing. Secrets (`DATABASE_URL`,
-`MIKROTIK_PASSWORD`, `SNMP_AUTH_PASSPHRASE`, `SNMP_PRIV_PASSPHRASE`) SHALL come
-only from environment variables, never from committed files.
+`MIKROTIK_PASSWORD`, `SNMP_AUTH_PASSPHRASE`, `SNMP_PRIV_PASSPHRASE`, `GITHUB_TOKEN`)
+SHALL come only from environment variables, never from committed files.
 
 #### Scenario: secret expanded from the environment
 
@@ -76,11 +76,11 @@ check name, a bad duration, `cheap_below >= expensive_above`, or an empty
 ### Requirement: Example config and env placeholder files
 
 The repository SHALL ship `config.example.yaml` containing the example from
-PLAN.md §9 plus two owner-approved optional additions,
-`websearch_url: "${SEARXNG_URL}"` and the `snmp` section (deliberate deviations from "exactly the
+PLAN.md §9 plus three owner-approved optional additions,
+`websearch_url: "${SEARXNG_URL}"`, the `snmp` section and the `github` section (deliberate deviations from "exactly the
 §9 example", recorded in NOTES.md), and `.env.example` listing the secret
 variable names (`DATABASE_URL`, `MIKROTIK_PASSWORD`, `SNMP_AUTH_PASSPHRASE`,
-`SNMP_PRIV_PASSPHRASE`) as placeholders with no
+`SNMP_PRIV_PASSPHRASE`, `GITHUB_TOKEN`) as placeholders with no
 values (`SEARXNG_URL` and `SNMP_USERNAME` are not secrets, so they are not listed
 there).
 
@@ -92,6 +92,7 @@ there).
 - **AND** with `SEARXNG_URL` unset the example's `websearch_url` expands to
   the empty string, which is valid
 - **AND** with the SNMP variables unset, SNMP counts as not configured
+- **AND** with `GITHUB_TOKEN` unset, GitHub counts as not configured
 
 ### Requirement: Optional web-search URL
 
@@ -196,3 +197,36 @@ check, the check's name.
 
 - **WHEN** the config file has `poll_interval: "0s"` under `mikrotik`
 - **THEN** loading fails with a message naming `mikrotik.poll_interval` and `0s`
+
+### Requirement: GitHub settings
+
+The server SHALL accept an optional `github` section with `token`, `accounts` (a list of GitHub user or
+organization names, at most 10), `api_url` (default `https://api.github.com`) and `poll_interval`
+(default `2m`). A missing section, token or account list SHALL be valid and mean that GitHub is not
+configured.
+
+#### Scenario: not configured
+
+- **WHEN** the `github` section is missing, or `GITHUB_TOKEN` is unset
+- **THEN** loading succeeds
+
+#### Scenario: defaults
+
+- **WHEN** the section sets only `token` and `accounts`
+- **THEN** the API address is `https://api.github.com` and the poll interval 2 minutes
+
+### Requirement: GitHub settings validation
+
+Startup SHALL fail with a message naming the key when an account is not a valid GitHub name, more than
+10 accounts are given, `api_url` is not an absolute `http` or `https` URL, or `poll_interval` is not a
+duration greater than 0. The message SHALL NOT contain the token.
+
+#### Scenario: account with search syntax
+
+- **WHEN** `accounts` contains `Sigurs is:closed`
+- **THEN** loading fails with a message naming `github.accounts` and the value
+
+#### Scenario: zero poll interval
+
+- **WHEN** `github.poll_interval` is `0s`
+- **THEN** loading fails with a message naming `github.poll_interval` and `0s`

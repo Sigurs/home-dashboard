@@ -1,4 +1,4 @@
-// Package fixtures serves fake MikroTik REST API and spot-hinta.fi API
+// Package fixtures serves fake MikroTik REST API, spot-hinta.fi API and GitHub API
 // responses for local testing (PLAN.md §2/§10): cmd/mockapi serves them as
 // the compose test double, and the dashboard's tests serve the SAME package
 // from httptest — one source of truth for both.
@@ -59,6 +59,10 @@ func Handler() http.Handler {
 			!strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") {
 			w.Header().Set("WWW-Authenticate", `Basic realm="mockapi"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if path == "/graphql" || strings.HasPrefix(path, "/repos/") {
+			serveGitHub(w, r)
 			return
 		}
 		switch path {

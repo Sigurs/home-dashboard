@@ -190,7 +190,7 @@ smoke_index() {
 # the c/kWh assertion polls for a bounded 60 s instead of checking once.
 smoke_fragments() {
 	local name
-	for name in tiles checks electricity internet wifi health devices; do
+	for name in tiles checks electricity internet wifi health devices prs; do
 		curl -fsS -o /dev/null "$SMOKE_BASE/fragment/$name" || return 1
 	done
 	timeout 60 bash -c '

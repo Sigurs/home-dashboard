@@ -27,6 +27,12 @@ snmp:
   username: "dashboard"
   auth_passphrase: "dummy-auth-pass"
   priv_passphrase: "dummy-priv-pass"
+# The mockapi's fake GitHub API. It accepts any token, so this one is a dummy.
+github:
+  token: "dummy"
+  accounts: ["octo-home", "octo-agent"]
+  api_url: "http://mockapi:8081"
+  poll_interval: "30s"
 # Local checks (PLAN.md §6): the tcp check exercises the tcp checker against
 # the db service, the http check the http checker against this dashboard's
 # own /healthz. Both are up, which keeps `./build.sh up` healthy. The last one

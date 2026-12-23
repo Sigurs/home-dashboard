@@ -1445,6 +1445,32 @@ three.
 - **`app.js` line budget** raised from 380 to 450; the file has 450 lines.
 - **Checked in Chromium and Firefox** in a container, against a temporary stack.
 
+### Post-plan: pull request panel (owner request, OpenSpec change `github-prs-panel`)
+
+- **Token check (2026-12-23).** The owner tested a fine-grained token of
+  `SigursAgent` with read-only Pull requests, Actions and Commit statuses on the
+  private repository `SigursAgent/dashboard-pr-test`, which was made for this.
+  Readable: the pull request search with `mergeStateStatus` and reviews, workflow
+  runs, and commit statuses over REST. Refused: everything below `commits` in
+  GraphQL, including `statusCheckRollup`, and the check runs over REST. The
+  dashboard therefore reads runs and commit statuses with two requests per pull
+  request.
+- **No commit status looks like a running one:** GitHub answers `pending` with
+  `total_count` 0.
+- **"ready" needs proof.** The check state starts as unknown, and every missing or
+  new value from GitHub ends in "status unknown".
+- **Status icons without words** (owner request) need eight different shapes, so
+  the theme got `conflict`, `comment`, `clock` and `draft` (version 1.1.0).
+- **The title is outside the refreshed part.** The list scrolls inside
+  `.prs-body`, which stays in place when a refresh replaces its content, so the
+  scroll position survives without a change to `app.js`.
+- **Logs and messages** use fixed sentences, status codes and network errors, never
+  text from GitHub, repository names or the token.
+- **Accepted risks.** Everyone who can open the page can read private titles and
+  repository names in its source. A leaked token can read pull requests, workflow
+  runs with their logs and statuses of all repositories of its owner.
+- **Not covered:** private repositories of accounts other than the token's owner.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1477,6 +1503,10 @@ three.
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
   it), icon fallbacks, the ⓘ about page, and the one-column collapse
   under 800 px. `./build.sh down` when done.
+- **Pull request panel on real data (`github-prs-panel`).** Tested against made-up
+  data only; the token check above used the real API. After deploying with the token
+  of `Sigurs`, compare the panel with GitHub once, including a private repository,
+  and check that the README's link fills in the form.
 - **Host metrics on real devices (`snmp-host-metrics`).** Tested against
   net-snmp in containers only. Follow the README's "Host metrics over SNMP" on
   one Raspberry Pi, Unraid, MikroTik, Arch and Ubuntu machine each, and compare

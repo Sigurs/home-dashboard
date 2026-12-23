@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/github"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
@@ -143,7 +144,7 @@ func TestIndexUnreachableRouterDegrades(t *testing.T) {
 	poller.PollOnce(context.Background())
 
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{}, poller)
+	Register(mux, testPool, &config.Config{}, poller, github.NewPoller(config.GitHub{}))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {

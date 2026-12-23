@@ -33,6 +33,7 @@ services:
       SNMP_USERNAME: ${SNMP_USERNAME:-}
       SNMP_AUTH_PASSPHRASE: ${SNMP_AUTH_PASSPHRASE:-}
       SNMP_PRIV_PASSPHRASE: ${SNMP_PRIV_PASSPHRASE:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy

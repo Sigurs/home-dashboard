@@ -19,6 +19,7 @@ import (
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/electricity"
+	"github.com/sigurs/home-dashboard/internal/github"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/store"
 	"github.com/sigurs/home-dashboard/internal/todos"
@@ -42,6 +43,7 @@ var indexTmpl = template.Must(
 var fragmentNames = map[string]bool{
 	"tiles": true, "checks": true, "electricity": true,
 	"internet": true, "wifi": true, "health": true, "devices": true,
+	"prs": true,
 }
 
 // faviconURL implements the §6 icon rule: the stored icon, or the site's
@@ -73,6 +75,7 @@ type pageData struct {
 	Checks       []checks.CheckGroup
 	Electricity  *electricity.Panel
 	Mikrotik     *mikrotik.Panel
+	PRs          github.Panel
 	WebSearchURL string // the search box's web-search fallback; empty = none
 }
 
@@ -82,9 +85,10 @@ type pageData struct {
 // site, with 403 — the CSRF defence for an unauthenticated LAN app (§6).
 // cfg is the whole configuration: the index renders the status checks and
 // the electricity panel from it. The poller feeds the four router panels
-// (nil = the poller never started; the panels then show no data yet).
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller}
+// (nil = the poller never started; the panels then show no data yet), prs the
+// pull request panel.
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller, prs *github.Poller) {
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), cfg: cfg, poller: poller, prs: prs}
 
 	mux.HandleFunc("GET /{$}", s.index)
 	// Fragment refresh (§7): each live section, standalone. A read-only
@@ -120,6 +124,7 @@ type server struct {
 	cop    *http.CrossOriginProtection
 	cfg    *config.Config
 	poller *mikrotik.Poller
+	prs    *github.Poller
 }
 
 // --- index page and fragments ------------------------------------------------
@@ -217,6 +222,7 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 
 	data = pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
 		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
+		PRs:          s.prs.PanelData(),
 		Todos:        todoPanel,
 		Tiles:        buildTiles(checkGroups, elecPanel, mikrotikPanel),
 		WebSearchURL: s.cfg.WebSearchURL}
