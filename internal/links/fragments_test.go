@@ -12,7 +12,7 @@ import (
 // /fragment/<name>, rendered from the same template partial the index uses.
 
 // fragmentNamesAll lists the live sections in one place for the tests.
-var fragmentNamesAll = []string{"tiles", "checks", "electricity", "internet", "wifi", "health", "devices", "prs"}
+var fragmentNamesAll = []string{"tiles", "checks", "electricity", "internet", "wifi", "devices", "prs"}
 
 // seedPanelData fills the tables the live fragments render from: one price
 // slot covering now (so the electricity panel has data) and two wan_samples
@@ -68,8 +68,10 @@ func TestFragmentsServed(t *testing.T) {
 
 func TestFragmentUnknownName(t *testing.T) {
 	resetTables(t)
-	if rec := get(t, "/fragment/nope"); rec.Code != http.StatusNotFound {
-		t.Errorf("GET /fragment/nope = %d, want %d", rec.Code, http.StatusNotFound)
+	for _, name := range []string{"nope", "health"} { // health: a removed panel
+		if rec := get(t, "/fragment/"+name); rec.Code != http.StatusNotFound {
+			t.Errorf("GET /fragment/%s = %d, want %d", name, rec.Code, http.StatusNotFound)
+		}
 	}
 }
 
@@ -92,8 +94,10 @@ func TestIndexAdvertisesRefresh(t *testing.T) {
 		}
 	}
 	// The no-JS page still renders everything server-side.
-	if !strings.Contains(body, "Status checks") || !strings.Contains(body, "Electricity") {
-		t.Errorf("index lost its server-rendered sections")
+	for _, want := range []string{"Status checks", `aria-label="Electricity cost"`, "</span>Electricity cost</h2>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index is missing %s", want)
+		}
 	}
 }
 

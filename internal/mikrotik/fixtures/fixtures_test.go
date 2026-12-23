@@ -30,7 +30,7 @@ func TestRestEndpointsRequireAuthHeader(t *testing.T) {
 	srv := httptest.NewServer(Handler())
 	t.Cleanup(srv.Close)
 	// No Authorization header → 401, like the real router.
-	resp, err := srv.Client().Get(srv.URL + "/rest/system/resource")
+	resp, err := srv.Client().Get(srv.URL + "/rest/interface")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,47 +101,6 @@ func parseInt(t *testing.T, s string) (int64, bool) {
 		n = n*10 + int64(r-'0')
 	}
 	return n, true
-}
-
-func TestResourceShapeMatchesFieldReference(t *testing.T) {
-	resp := get(t, "/rest/system/resource")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d", resp.StatusCode)
-	}
-	var r map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		t.Fatal(err)
-	}
-	// Every value a string, memory as raw byte counts (the field reference).
-	if _, err := parseInt(t, r["free-memory"]); !err {
-		t.Errorf("free-memory %q is not a raw byte count", r["free-memory"])
-	}
-	if _, err := parseInt(t, r["total-memory"]); !err {
-		t.Errorf("total-memory %q is not a raw byte count", r["total-memory"])
-	}
-	if r["board-name"] == "" || r["version"] == "" || r["uptime"] == "" {
-		t.Errorf("resource has empty fields: %+v", r)
-	}
-}
-
-func TestHealthTemperatureNameIsNotHardcoded(t *testing.T) {
-	resp := get(t, "/rest/system/health")
-	var entries []map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&entries); err != nil {
-		t.Fatal(err)
-	}
-	var found bool
-	for _, e := range entries {
-		if e["name"] == "board-temperature1" && e["value"] != "" {
-			found = true
-		}
-		if e["name"] == "temperature" {
-			t.Error("fixture uses the generic name; the point is a device-specific one")
-		}
-	}
-	if !found {
-		t.Error("no board-temperature1 entry in health fixture")
-	}
 }
 
 func TestPricesShape(t *testing.T) {

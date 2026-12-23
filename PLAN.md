@@ -43,7 +43,6 @@ This is an unauthenticated start page for a home LAN, served by one Go binary wi
 | Electricity price, Finland | spot-hinta.fi, cached in Postgres | no |
 | Internet: live WAN rx/tx and a 24h graph, public IP | MikroTik REST API | no |
 | Wifi clients: name, band, signal, rate, uptime | MikroTik REST API | no |
-| Router health: model, RouterOS version, uptime, CPU, memory, temperature | MikroTik REST API | no |
 | New devices: DHCP leases not seen before, with an "acknowledge" button | MikroTik and Postgres | acknowledge only |
 | Search box: `/` focuses it, typing filters bookmarks and short links, Enter opens the first match or else a web search | client-side | n/a |
 | About page: app version and third-party licenses | generated at build time | n/a |
@@ -204,8 +203,6 @@ Scheduling and display:
   - The poll interval is 10 s by default.
   - Read-only GET requests only.
 - **Endpoints.** These field names are the agent's best knowledge. Check them against help.mikrotik.com (REST API, `/interface`, `/interface/wifi/registration-table`) before writing the fixtures:
-  - `/rest/system/resource`: `board-name`, `version`, `uptime`, `cpu-load`, `free-memory`, `total-memory`
-  - `/rest/system/health`: a list of `{name, value, type}`; show temperature if present
   - `/rest/interface?name=<wan_interface>`: `rx-byte`, `tx-byte`
   - `/rest/ip/address?interface=<wan_interface>`: public IP
   - registration table, depending on `wifi_source`:
@@ -253,13 +250,13 @@ Scheduling and display:
 ├───────────────┴───────────────┴────────────────┴─────────────────────────┤
 │ Bookmarks: groups as columns (drag bookmarks and groups; responsive grid)│
 ├──────────────────────────────────────┬───────────────────────────────────┤
-│ Electricity today+tomorrow (SVG bars)│ Status checks (dot, name, latency,│
-│ cheapest 1h: 03:00–04:00 2.1 c       │ 24h uptime %, sparkline)          │
+│ Status checks (dot, name, latency,   │ Electricity cost (SVG bars),      │
+│ 24h uptime %, sparkline)             │ cheapest 1h: 03:00–04:00 2.1 c    │
 ├──────────────────────────────────────┼───────────────────────────────────┤
-│ Internet 24h (SVG area)              │ Router health                     │
-├──────────────────────────────────────┴───────────────────────────────────┤
-│ Wifi clients table / New devices (collapsible <details>)                 │
-└──────────────────────────────────────────────────────────────────────────┘
+│ Wifi clients table                   │ Internet 24h (SVG area)           │
+│                                      ├───────────────────────────────────┤
+│                                      │ New devices (collapsible)         │
+└──────────────────────────────────────┴───────────────────────────────────┘
 ```
 
 - **Live refresh.** Each live panel is rendered on the server and also served as a fragment at `/fragment/<name>`. An element with `data-refresh="10"` is replaced with a fresh fetch every N seconds. `app.js` should stay under about 150 lines and include the search and edit-mode toggle.

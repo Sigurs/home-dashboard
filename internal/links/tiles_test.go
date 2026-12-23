@@ -148,10 +148,10 @@ func TestBuildTilesDegraded(t *testing.T) {
 		t.Errorf("wifi tile = %+v, want the waiting hint", got)
 	}
 
-	// A poll has landed (health data present) but the rate needs a second
+	// A poll has landed but the rate needs a second
 	// poll: the wifi list is already known, the wan tile still waits.
 	polled := &mikrotik.Panel{
-		Health: mikrotik.Health{HasData: true, Model: "hEX"},
+		Polled: true,
 		WiFi:   mikrotik.WiFi{Count: 3},
 	}
 	if got := tileFor(t, buildTiles(nil, nil, polled), "globe"); got.Sub != "waiting for the first rate" {

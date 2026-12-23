@@ -190,7 +190,7 @@ smoke_index() {
 # the c/kWh assertion polls for a bounded 60 s instead of checking once.
 smoke_fragments() {
 	local name
-	for name in tiles checks electricity internet wifi health devices prs; do
+	for name in tiles checks electricity internet wifi devices prs; do
 		curl -fsS -o /dev/null "$SMOKE_BASE/fragment/$name" || return 1
 	done
 	timeout 60 bash -c '
@@ -262,9 +262,11 @@ cmd_scan() {
 	local mounts=(-v "$PWD:/src:ro" -v trivy-db:/cache)
 	local flags=(--cache-dir /cache --severity CRITICAL,HIGH --exit-code 1)
 
+	# The git-ignored .env files hold real secrets, and Trivy prints the
+	# lines around a finding.
 	echo "scan: filesystem (trivy fs)"
 	timeout 600 "$CONTAINER" run --rm "${mounts[@]}" -w /src "$TRIVY_IMAGE" \
-		fs /src "${flags[@]}"
+		fs /src "${flags[@]}" --skip-files '**/.env*'
 
 	# Images: export each with podman save into a scratch directory
 	# OUTSIDE the repo (mktemp -d honours TMPDIR; the tars can never end

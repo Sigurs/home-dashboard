@@ -45,9 +45,9 @@ func buildTiles(checkGroups []checks.CheckGroup, elec *electricity.Panel, mk *mi
 	}
 
 	// WAN rates and wifi; the hints follow the panels' own
-	// degradation states. Health.HasData marks "a poll has landed" (the
-	// resource fetch succeeds in the same all-or-nothing cycle as the
-	// client list), while Internet.HasData needs a second poll for a rate.
+	// degradation states. Polled marks "a poll has landed", so the
+	// client list is known, while Internet.HasData needs a second poll for
+	// a rate.
 	wan := Tile{Icon: "globe", Value: "—", Sub: "router data unavailable"}
 	wifi := Tile{Icon: "wifi", Value: "—", Sub: "router data unavailable"}
 	switch {
@@ -56,7 +56,7 @@ func buildTiles(checkGroups []checks.CheckGroup, elec *electricity.Panel, mk *mi
 		wifi = Tile{Icon: "wifi",
 			Value: fmt.Sprintf("%d clients", mk.WiFi.Count),
 			Sub:   fmt.Sprintf("%d new devices", len(mk.NewDevices))}
-	case mk != nil && !mk.Unreachable && mk.Health.HasData:
+	case mk != nil && !mk.Unreachable && mk.Polled:
 		// First poll done: the wifi list is known; the rate needs one more.
 		wifi = Tile{Icon: "wifi",
 			Value: fmt.Sprintf("%d clients", mk.WiFi.Count),

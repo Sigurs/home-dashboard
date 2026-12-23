@@ -32,18 +32,20 @@ func TestIndexRendersRouterPanels(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"Internet", "Wifi clients", "Router health", "New devices",
+		"Internet", "Wifi clients", "New devices",
 		"Mbit/s",                             // the rate panel rendered with data
 		"203.0.113.42",                       // the public IP (CIDR prefix stripped)
 		"TV box",                             // lease comment won the name resolution
 		"laptop-alice",                       // host-name fallback
 		"aa:bb:cc:dd:ee:03",                  // no lease → MAC name
-		"hAP ax^2",                           // health model
 		"/api/devices/aa:bb:cc:dd:ee:01/ack", // the ack form action
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index does not contain %q", want)
 		}
+	}
+	if strings.Contains(body, "Router health") {
+		t.Error("index still shows the removed Router health panel")
 	}
 	// The wifi rows are sorted by name: "TV box" (T) before "aa:…" (a)
 	// before "laptop-alice" (l)? No — sorted: "TV box", "aa:bb:cc:dd:ee:03",
@@ -144,7 +146,7 @@ func TestIndexUnreachableRouterDegrades(t *testing.T) {
 	poller.PollOnce(context.Background())
 
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{}, poller, github.NewPoller(config.GitHub{}))
+	Register(mux, testPool, &config.Config{}, poller, github.NewPoller(config.GitHub{}), nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {

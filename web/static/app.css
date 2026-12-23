@@ -43,8 +43,11 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 		grid-template-areas:
 			"tiles tiles tiles"
 			"left checks electricity"
-			"left internet health"
+			"left wifi internet"
 			"left wifi devices";
+		/* The last row takes all spare height: opening a list or a long left
+		   column must not resize the panels above it. */
+		grid-template-rows: repeat(3, auto) 1fr;
 	}
 
 	.tiles { grid-area: tiles; }
@@ -52,9 +55,8 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 	.status-checks { grid-area: checks; }
 	.electricity { grid-area: electricity; }
 	.router-internet { grid-area: internet; }
-	.router-health { grid-area: health; }
-	.router-wifi { grid-area: wifi; }
-	.router-devices { grid-area: devices; }
+	.router-wifi { grid-area: wifi; align-self: start; }
+	.router-devices { grid-area: devices; align-self: start; }
 }
 
 @media (min-width: 801px) and (max-width: 1100px) {
@@ -64,8 +66,9 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 			"tiles tiles"
 			"left checks"
 			"left electricity"
-			"internet health"
+			"wifi internet"
 			"wifi devices";
+		grid-template-rows: repeat(4, auto) 1fr;
 	}
 	.nc-stat { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
 	.nc-stat-value { font-size: 0.9375rem; }
@@ -406,10 +409,6 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 .area { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .area-rx { fill: var(--nc-cyan); fill-opacity: 0.22; stroke: var(--nc-cyan); }
 .area-tx { fill: none; stroke: var(--nc-magenta); }
-
-.health { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1.25rem; margin: 0; font-size: 0.875rem; }
-.health dt { color: var(--nc-muted); }
-.health dd { margin: 0; text-align: right; }
 
 /* The table scrolls in its own box; the panel must not clip its title. */
 .table-scroll { overflow-x: auto; }

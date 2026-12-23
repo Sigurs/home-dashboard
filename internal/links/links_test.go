@@ -40,6 +40,8 @@ var (
 	fixtureSrv  *httptest.Server
 	mikrotikCfg *config.Config
 	testPoller  *mikrotik.Poller
+	// The "link stored" signal: no fetcher runs here, so a test sees it.
+	refreshIcons = make(chan struct{}, 1)
 )
 
 func TestMain(m *testing.M) {
@@ -77,7 +79,7 @@ func TestMain(m *testing.M) {
 	}}
 	testPoller = mikrotik.NewPoller(testPool, mikrotikCfg)
 	testPoller.PollOnce(context.Background())
-	Register(testMux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}))
+	Register(testMux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}), refreshIcons)
 	// Wire the todos and checks routes too, the way cmd/dashboard/main.go
 	// does, so the index tests and the cross-origin path list see the full
 	// mux. The checks reload channel goes nowhere: no reconciler runs in
@@ -134,7 +136,7 @@ func throwawayDatabase(ctx context.Context, dbURL string) (string, func(), error
 func resetTables(t *testing.T) {
 	t.Helper()
 	for _, table := range []string{"bookmarks", "bookmark_groups", "shortlinks", "todos",
-		"checks", "check_results", "devices", "wan_samples"} {
+		"checks", "check_results", "devices", "wan_samples", "link_icons"} {
 		if _, err := testPool.Exec(context.Background(),
 			"TRUNCATE "+table+" RESTART IDENTITY CASCADE"); err != nil {
 			t.Fatalf("truncate %s: %v", table, err)
@@ -1071,7 +1073,7 @@ func TestVendoredSortableServed(t *testing.T) {
 	// app's own origin under /static/vendor/ — check through a mux wired
 	// like main.go wires it (web.NewMux provides /static/).
 	mux := embedweb.NewMux(nopPinger{})
-	Register(mux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}))
+	Register(mux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}), refreshIcons)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/vendor/sortable/sortable.min.js", nil))
 	if rec.Code != http.StatusOK {
@@ -1093,12 +1095,14 @@ func TestAppJSSizeBudget(t *testing.T) {
 	// that survives a change, the mark on outdated sections and the check
 	// test (openspec change edit-stale-test-usability). 380 → 450 for the
 	// todo panel's updates in place (openspec change todo-inplace-updates).
+	// 450 → 460 for icons that failed before the script ran (openspec change
+	// cached-link-icons).
 	src, err := fs.ReadFile(web.FS, "static/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "\n"); n > 450 {
-		t.Errorf("app.js is %d lines, budget is 450", n)
+	if n := strings.Count(string(src), "\n"); n > 460 {
+		t.Errorf("app.js is %d lines, budget is 460", n)
 	}
 }
 
@@ -1292,7 +1296,7 @@ func TestIndexRendersWebSearchURL(t *testing.T) {
 
 	getIndex := func(cfg *config.Config) string {
 		mux := http.NewServeMux()
-		Register(mux, testPool, cfg, nil, github.NewPoller(config.GitHub{})) // no poller: the router panels render the no-data state
+		Register(mux, testPool, cfg, nil, github.NewPoller(config.GitHub{}), nil) // no poller: the router panels render the no-data state
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 		if rec.Code != http.StatusOK {
@@ -1339,7 +1343,7 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{}, nil, github.NewPoller(config.GitHub{})) // no poller: the router panels render the no-data state
+	Register(mux, testPool, &config.Config{}, nil, github.NewPoller(config.GitHub{}), nil) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {

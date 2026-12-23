@@ -1471,6 +1471,49 @@ three.
   runs with their logs and statuses of all repositories of its owner.
 - **Not covered:** private repositories of accounts other than the token's owner.
 
+### Post-plan: Router health removed (owner request, OpenSpec change `panel-polish`)
+
+- **Router health is gone**, with its fragment and the two `/rest/system/` requests:
+  its CPU load and memory are available as SNMP host metrics, if a status check for
+  the router has SNMP on. Model, RouterOS version, uptime and temperature are no
+  longer shown.
+- **Internet took its place**, with wifi clients beside Internet and new devices.
+  The grid's last row takes all spare height, so opening the client list resizes
+  no other panel.
+- **The tiles' "a poll has landed" signal** came from the health data and is now
+  `Panel.Polled`.
+- **"Electricity" is titled "Electricity cost"**; the fragment and config keys keep
+  their names.
+
+### Post-plan: icons served by the dashboard (owner request, OpenSpec change `cached-link-icons`)
+
+2026-12-23. Owner: *"Top bar icons don't load sometimes - or they take longer to
+load than other parts of the page."* The browser fetched each icon from its own
+site, 160-290 ms against 21 ms for the page.
+
+- **Copies in Postgres** (`link_icons`), fetched by `internal/icons` in the
+  background and served as `/icons/<SHA-256 of the image>`. A new image gets a new
+  URL, so browsers keep each one for a year. The page never waits for a fetch.
+- **Without a copy the icon's own address is used**, as before. Which icons that
+  concerns is in the README.
+- **SVG is never copied:** it can contain scripts, which would run with the
+  dashboard's rights when somebody opens the icon itself.
+- **The target address is checked when connecting**, after name resolution, so
+  redirects and changing names cannot get around it. Refused: loopback, link-local,
+  unspecified and multicast. Redirect targets get no `Referer`.
+- **Logs** name the host and a fixed reason, never the icon's address or Go's error,
+  because both can contain a secret.
+- **Icons that failed before `app.js` ran** stayed blank. The script now loads them
+  again, and a second failure gives the letter badge. Icons no longer load lazily.
+- **`app.js` line budget** raised from 450 to 460; the file has 456 lines.
+- **Accepted risks.** Anyone who can open the page can make the server send a GET to
+  a private address, its own database host included, as with status checks. Only an
+  image comes back to the page. An image that only the server can reach becomes
+  visible to everybody who can open the page. IPv6 metadata addresses in private
+  ranges are not refused.
+- **Checked in Chromium** in a container, against a temporary stack, including a
+  working SVG without a size: it keeps its image.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1499,7 +1542,7 @@ three.
 - **Visual look (all phases).** The page was checked in headless Chromium and
   Firefox (`ui-refresh`), never in Safari or on a real phone. Run `./build.sh up` and open
   http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,
-  bookmarks grid, electricity + checks, internet + health, wifi/new
+  bookmarks grid, checks + electricity, wifi beside internet and new
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
   it), icon fallbacks, the ⓘ about page, and the one-column collapse
   under 800 px. `./build.sh down` when done.
@@ -1524,8 +1567,7 @@ three.
   3. `set -a; . ./.env.local; set +a` then run the dashboard (or
      `./build.sh up` with the real values in `config.compose.yaml`).
   4. Confirm on the page: Internet rates non-zero and moving, public IP
-     yours, wifi rows named and sorted, health model/version/uptime/
-     temperature present, and one `mikrotik poll ok=true` log line per
+     yours, wifi rows named and sorted, and one `mikrotik poll ok=true` log line per
      cycle. If a panel shows "—", the field reference may need another
      look at your RouterOS version's answers.
 - **§9 config example (phase 05b).** `config.example.yaml` is no longer

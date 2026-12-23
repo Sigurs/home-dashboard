@@ -22,8 +22,8 @@
 				{{range .ShortLinks}}
 				<li class="nc-chip chip" data-id="{{.ID}}" data-search="{{.Title}} {{.URL}}">
 					<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
-					<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
-						src="{{faviconURL .IconURL .URL}}">
+					<img class="icon" alt="" data-letter="{{.Title}}"
+						src="{{$.IconSrc .IconURL .URL}}">
 					<a href="{{.URL}}">{{.Title}}</a>
 					<details class="edit-only item-edit">
 						<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
@@ -120,8 +120,8 @@
 							<li class="nc-row bookmark" data-id="{{.ID}}"
 								data-search="{{.Title}} {{.URL}} {{.Description}}">
 								<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
-								<img class="icon" loading="lazy" alt="" data-letter="{{.Title}}"
-									src="{{faviconURL .IconURL .URL}}">
+								<img class="icon" alt="" data-letter="{{.Title}}"
+									src="{{$.IconSrc .IconURL .URL}}">
 								<div>
 									<a href="{{.URL}}">{{.Title}}</a>
 									{{if .Description}}<p class="nc-muted description">{{.Description}}</p>{{end}}
@@ -186,11 +186,11 @@
 			{{template "checks" .}}
 		</section>
 
-		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity prices">
+		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity cost">
 			{{template "electricity" .}}
 		</section>
 
-		{{/* The four router panels (PLAN.md §6). The poller degrades
+		{{/* The three router panels (PLAN.md §6). The poller degrades
 		     instead of failing the page: a nil panel means the panel's
 		     database query failed (logged server-side); Unreachable means
 		     the last poll failed and the error is remembered in memory. */}}
@@ -200,10 +200,6 @@
 
 		<section class="nc-panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
 			{{template "wifi" .}}
-		</section>
-
-		<section class="nc-panel router-health" data-refresh="60" data-fragment="health" aria-label="Router health">
-			{{template "health" .}}
 		</section>
 
 		<section class="nc-panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">

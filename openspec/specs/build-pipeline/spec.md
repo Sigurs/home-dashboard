@@ -144,7 +144,7 @@ its data in a named volume.
 `mockapi` target, serving on port 8081 inside the project network only — no
 published host port — hardened like the other services (read-only, non-root,
 capabilities dropped, no-new-privileges). It SHALL serve the MikroTik REST
-fixtures under `/rest/...` (system resource, system health, interface
+fixtures under `/rest/...` (interface
 counters, address, the registration table, DHCP leases) requiring a Basic
 auth header (any credentials), and the spot-price fixture at
 `/TodayAndDayForward`. The fixture package SHALL be the single source of
@@ -259,7 +259,7 @@ SHALL run even when a check fails. Each check SHALL print `PASS` or `FAIL`
 with a short label, and any `FAIL` SHALL make the command exit non-zero.
 The checks are: (1) `/` returns 200 and contains the seeded short-link
 titles; (2) the fragment endpoints `tiles`, `checks`, `electricity`,
-`internet`, `wifi`, `health`, `devices`, `prs` all return 200 and the
+`internet`, `wifi`, `devices`, `prs` all return 200 and the
 electricity fragment contains `c/kWh`; (3) a same-origin `POST /bookmarks`
 with the real form fields adds a bookmark, and the same POST with
 `Origin: http://evil.example` returns 403; (4) `/api/export` is valid JSON

@@ -37,22 +37,6 @@ func TestClientEndpointsParseFixtures(t *testing.T) {
 	c := newTestClient(t, srv.URL)
 	ctx := context.Background()
 
-	res, err := c.Resource(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.BoardName == "" || res.Version == "" || res.FreeMemory == "" {
-		t.Errorf("resource not parsed: %+v", res)
-	}
-
-	health, err := c.Health(ctx)
-	if err != nil || len(health) == 0 {
-		t.Fatalf("health: %v (%d entries)", err, len(health))
-	}
-	if temp := parseTemperature(health); temp == "" {
-		t.Errorf("fixture health has a temperature entry, got none: %+v", health)
-	}
-
 	counters, err := c.WANCounters(ctx, "ether1")
 	if err != nil {
 		t.Fatal(err)
@@ -132,11 +116,11 @@ func TestClientSendsBasicAuthHeader(t *testing.T) {
 	var sawAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sawAuth = r.Header.Get("Authorization")
-		w.Write([]byte(`{}`))
+		w.Write([]byte(`[]`))
 	}))
 	t.Cleanup(srv.Close)
 	c := newTestClient(t, srv.URL)
-	if _, err := c.Resource(context.Background()); err != nil {
+	if _, err := c.Leases(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if sawAuth == "" || len(sawAuth) < 6 || sawAuth[:6] != "Basic " {
@@ -153,11 +137,11 @@ func TestClientDoesNotFollowRedirects(t *testing.T) {
 	}))
 	t.Cleanup(target.Close)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, target.URL+"/rest/system/resource", http.StatusFound)
+		http.Redirect(w, r, target.URL+"/rest/ip/dhcp-server/lease", http.StatusFound)
 	}))
 	t.Cleanup(srv.Close)
 	c := newTestClient(t, srv.URL)
-	if _, err := c.Resource(context.Background()); err == nil {
+	if _, err := c.Leases(context.Background()); err == nil {
 		t.Error("3xx answered as success")
 	}
 	if targetHit {
@@ -172,7 +156,7 @@ func TestClientUnreachable(t *testing.T) {
 	url := srv.URL
 	srv.Close()
 	c := newTestClient(t, url)
-	if _, err := c.Resource(context.Background()); err == nil {
+	if _, err := c.Leases(context.Background()); err == nil {
 		t.Error("poll against a dead port succeeded")
 	}
 }

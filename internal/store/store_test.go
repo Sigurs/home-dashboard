@@ -84,7 +84,7 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	tables := []string{"shortlinks", "bookmark_groups", "bookmarks", "check_results",
-		"wan_samples", "electricity_prices", "devices", "todos", "checks", "schema_migrations"}
+		"wan_samples", "electricity_prices", "devices", "todos", "checks", "link_icons", "schema_migrations"}
 	for _, table := range tables {
 		var n int
 		err := pool.QueryRow(ctx,
@@ -103,16 +103,16 @@ func TestMigrateFreshAndIdempotent(t *testing.T) {
 	if n != 1 {
 		t.Error("devices.address column missing after Migrate")
 	}
-	if v := migrationVersion(t, ctx, pool); v != 5 {
-		t.Errorf("version after first Migrate = %d, want 5", v)
+	if v := migrationVersion(t, ctx, pool); v != 6 {
+		t.Errorf("version after first Migrate = %d, want 6", v)
 	}
 
 	// Second run: nothing changes.
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if v := migrationVersion(t, ctx, pool); v != 5 {
-		t.Errorf("version after second Migrate = %d, want 5 (idempotent)", v)
+	if v := migrationVersion(t, ctx, pool); v != 6 {
+		t.Errorf("version after second Migrate = %d, want 6 (idempotent)", v)
 	}
 }
 
@@ -131,9 +131,9 @@ func TestMigrateChecksOnExistingDatabase(t *testing.T) {
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	// Rewind to the pre-004 state: drop the table and 005's result columns,
-	// and forget both versions.
-	if _, err := pool.Exec(ctx, `DROP TABLE checks`); err != nil {
+	// Rewind to the pre-004 state: drop the table, 005's result columns and
+	// 006's table, and forget the versions.
+	if _, err := pool.Exec(ctx, `DROP TABLE checks, link_icons`); err != nil {
 		t.Fatalf("drop checks: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER TABLE check_results DROP COLUMN cpu_pct, DROP COLUMN mem_pct,
@@ -155,8 +155,8 @@ func TestMigrateChecksOnExistingDatabase(t *testing.T) {
 	if n != 1 {
 		t.Error("checks table missing after Migrate on an existing database")
 	}
-	if v := migrationVersion(t, ctx, pool); v != 5 {
-		t.Errorf("version after Migrate = %d, want 5", v)
+	if v := migrationVersion(t, ctx, pool); v != 6 {
+		t.Errorf("version after Migrate = %d, want 6", v)
 	}
 }
 

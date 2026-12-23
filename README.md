@@ -152,6 +152,25 @@ values in the form and shows the state, latency and detail without saving
 anything. A test ends after the check's timeout, at most 10 seconds. SNMP
 metrics are not tested.
 
+## Link icons
+
+The server fetches the icon of every short link and bookmark, stores a copy in the
+database and serves it itself, so the icons appear with the page. It uses the icon
+URL of the link, or `/favicon.ico` of its site when that is empty. This happens at
+startup and after a link is added, edited or imported, and then **once a day, also
+when nobody opens the dashboard**. A failed fetch is tried again every hour.
+
+The browser loads an icon directly from its site, as long as there is no copy. That
+is always the case for:
+
+- SVG icons and everything else that is not PNG, JPEG, GIF, WebP, BMP or ICO,
+- icons over 256 KB, slower than 5 seconds or behind more than 3 redirects,
+- sites whose certificate the server does not trust, such as self-signed ones,
+- addresses with a user name or password in them,
+- loopback and link-local addresses (`127.0.0.1`, `169.254.…`).
+
+The log line `icon refresh` names the host and the reason of each failure.
+
 ## build.sh
 
 | Command | What it does |
@@ -201,8 +220,8 @@ read-only user — never an admin account. Create it in the router's terminal
 
 What the policy grants:
 
-- `read` — read every setting (system resource, health, interfaces, DHCP
-  leases, the wifi registration table).
+- `read` — read every setting (the dashboard reads interfaces, addresses,
+  DHCP leases and the wifi registration table).
 - `api` — use the API service.
 - `rest-api` — use the REST endpoints under `/rest/...`, the only thing the
   dashboard calls.

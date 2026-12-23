@@ -17,10 +17,8 @@ other than the configured `mikrotik.base_url` plus the fixed `/rest/...`
 endpoint paths (no user-controlled URLs), and no redirects followed (the
 phase-4/5 `CheckRedirect` pattern). The client SHALL parse the field shapes
 of the verified REST field reference: list endpoints answer JSON arrays,
-`/rest/system/resource` values are strings including raw byte-count memory
-strings, the health menu is a `{name, value, type}` list whose temperature
-entry name varies by device, the WAN interface answers `rx-byte`/`tx-byte`,
-the address menu answers CIDR-form `address`, DHCP dynamic leases carry the
+the WAN interface answers `rx-byte`/`tx-byte`, the address menu answers
+CIDR-form `address`, DHCP dynamic leases carry the
 assigned IP in `active-address` (static leases in `address`), and the
 registration-table signal fields differ per `wifi_source` (`signal` for
 `wifi`, `signal-strength` for `wireless`, `tx-signal`/`rx-signal` for
@@ -53,8 +51,7 @@ registration-table signal fields differ per `wifi_source` (`signal` for
 The poller SHALL run as a goroutine on the server's shared shutdown context
 (the `checks`/`electricity` `Start` pattern), polling once immediately and
 then once per `mikrotik.poll_interval` (default 10 s), until the context is
-cancelled. Each cycle SHALL fetch the system resource, the system health
-list, the configured WAN interface counters, the public IP, the registration
+cancelled. Each cycle SHALL fetch the configured WAN interface counters, the public IP, the registration
 table for the configured `wifi_source` and the DHCP lease list. The poller
 SHALL emit exactly one log line per cycle: Info when ok (with item counts),
 Warn when the router is unreachable or a poll fails (with the error detail).
@@ -71,6 +68,11 @@ successful snapshot for the live display.
 
 - **WHEN** the shared context is cancelled
 - **THEN** the poller returns and issues no further requests
+
+#### Scenario: only displayed data is requested
+
+- **WHEN** one poll cycle completes against a reachable router
+- **THEN** the router received no request under `/rest/system/`
 
 ### Requirement: Traffic rate and wan_samples
 
@@ -177,7 +179,7 @@ a plain HTML form, no JavaScript.
 ### Requirement: Router unreachable degrades the panels
 
 While the router is unreachable the poller SHALL keep the last error in
-memory and the four router panels SHALL show "router unreachable" with that
+memory and the three router panels SHALL show "router unreachable" with that
 error, while the rest of the page (short links, bookmarks, checks,
 electricity) keeps rendering with HTTP 200. A failed panel database query
 SHALL degrade the router sections to an unavailable message, never fail the
@@ -189,40 +191,29 @@ page.
 - **THEN** the response is 200 and the router panels show "router
   unreachable" with the last error text
 
-### Requirement: Four server-rendered panels
+### Requirement: Server-rendered router panels
 
-The index page SHALL render, server-side with html/template only and
-precomputed display strings (the `checks`/`electricity` `PanelData` pattern):
-
-- **Internet**: the current rx/tx rates in Mbit/s with one decimal, the
-  public IP (CIDR prefix stripped) and a 24 h SVG area chart of the rx and tx
-  rates from `wan_samples` (rx in cyan, tx in magenta per §8, applied through
-  CSS classes because SVG `fill` cannot use `var()`), scaled to the maximum
-  rate in the window with a floor so quiet data is not amplified. The chart
-  geometry is numbers-only (the `web.SVGDoc` contract). With fewer than two
-  sample rows in the window the chart is replaced by an empty-state message.
-- **Wifi clients**: the joined table described in the wifi requirement.
-- **Router health**: model (`board-name`), RouterOS `version`, uptime (the
-  raw `1d7h44m20s`-style value formatted for humans), `cpu-load`, memory
-  free/total (raw byte-count strings rendered human-readable) and the
-  temperature when the health menu provides one (name varies — matched by
-  containing "temperature"; absent → the row is omitted).
-- **New devices**: the collapsible list described in the device-tracking
-  requirement.
+The index page SHALL render three router panels server-side: **Internet** with
+the current rx/tx rates in Mbit/s with one decimal, the public IP (CIDR prefix
+stripped) and the WAN traffic chart; **Wifi clients** with the table described
+in the wifi requirement; and **New devices** with the collapsible list
+described in the device-tracking requirement.
 
 #### Scenario: panels render with fixture data
 
 - **WHEN** the index page is rendered with a reachable poller
 - **THEN** the Internet panel shows rates in Mbit/s and the public IP, the
-  wifi table is sorted with a count, the health panel shows model, version,
-  uptime, cpu-load and memory, and the new-devices list shows the fresh
+  wifi table is sorted with a count, and the new-devices list shows the fresh
   devices
 
-#### Scenario: missing temperature omits the row
+### Requirement: WAN traffic chart
 
-- **WHEN** the health list contains no entry whose name contains
-  "temperature"
-- **THEN** the health panel renders without a temperature row
+The Internet panel SHALL show a 24 h SVG area chart of the rx (cyan) and tx
+(magenta) rates from `wan_samples`, coloured through CSS classes because SVG
+`fill` cannot use `var()`, and scaled to the maximum rate in the window with a
+floor so quiet data is not amplified. The chart geometry SHALL be numbers-only
+(the `web.SVGDoc` contract). With fewer than two sample rows in the window an
+empty-state message SHALL replace the chart.
 
 #### Scenario: WAN chart with enough samples
 
