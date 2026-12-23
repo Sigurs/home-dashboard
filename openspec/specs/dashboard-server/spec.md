@@ -44,8 +44,8 @@ check's optional `group` field), the server-rendered electricity panel
 (current price with its classification label, today's average/min/max, the
 today+tomorrow SVG price chart and the cheapest windows; "no data" or a
 degradation message when no prices are stored or the panel's queries fail),
-and the four server-rendered MikroTik panels (Internet rates + public IP +
-the 24 h WAN area SVG chart, wifi clients table, router health, new devices
+and the three server-rendered MikroTik panels (Internet rates + public IP +
+the 24 h WAN area SVG chart, wifi clients table, new devices
 with acknowledge buttons; "router unreachable" with the last error when the
 poller cannot reach the router, and a degradation message when the panels'
 database queries fail). The WAN area chart renders an empty-state message when
@@ -91,8 +91,8 @@ too.
 #### Scenario: router panels are present
 
 - **WHEN** the index page is rendered
-- **THEN** the body contains the Internet, wifi clients, router health and
-  new-devices sections
+- **THEN** the body contains the Internet, wifi clients and new-devices
+  sections, and no router health section
 - **AND** the page no longer lists internet, wifi or router panels among the
   ones that "arrive in later phases"
 
@@ -237,7 +237,7 @@ hint instead of failing the tile or the page.
 ### Requirement: Live fragment refresh
 
 Every live section (the tiles row, status checks, electricity, internet,
-wifi, health, new devices and pull requests — the recorded fragment set) SHALL be rendered
+wifi, new devices and pull requests — the recorded fragment set) SHALL be rendered
 both inline on the index page and as a standalone HTML fragment at
 `GET /fragment/<name>`, rendered from the same named template partial. Each
 fragment endpoint SHALL be a read-only same-origin GET returning 200 with
@@ -259,7 +259,8 @@ only.
 
 #### Scenario: unknown fragment name
 
-- **WHEN** a client requests `GET /fragment/<anything-else>`
+- **WHEN** a client requests `GET /fragment/<anything-else>`, including the
+  removed `health`
 - **THEN** the response status is 404
 
 #### Scenario: live elements advertise their refresh interval
@@ -356,3 +357,29 @@ panel. The panel SHALL render without JavaScript.
 
 - **WHEN** 40 pull requests are open
 - **THEN** the panel keeps its maximum height and its list scrolls, also with the keyboard
+
+### Requirement: Router panel placement
+
+In windows wider than 1100 px the Internet panel SHALL be directly below the
+electricity panel, with new devices below it and wifi clients beside both. From
+801 to 1100 px wifi clients SHALL be on the left, with Internet and new devices
+stacked on the right. In both, wifi clients SHALL span the height of the other
+two, leaving no empty grid cell. In narrower windows the order SHALL be
+Internet, wifi clients, new devices.
+
+#### Scenario: wide window
+
+- **WHEN** the index page is shown 1440 px wide
+- **THEN** Internet is directly below the electricity panel, new devices is
+  below Internet, and wifi clients spans both rows beside them
+
+#### Scenario: medium window
+
+- **WHEN** the index page is shown 1000 px wide
+- **THEN** wifi clients is on the left and spans both rows, with Internet above
+  new devices on the right
+
+#### Scenario: narrow window
+
+- **WHEN** the index page is shown 400 px wide
+- **THEN** Internet, wifi clients and new devices are stacked in that order

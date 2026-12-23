@@ -42,7 +42,7 @@ var indexTmpl = template.Must(
 // anything else is a 404 — no arbitrary template lookup from the URL.
 var fragmentNames = map[string]bool{
 	"tiles": true, "checks": true, "electricity": true,
-	"internet": true, "wifi": true, "health": true, "devices": true,
+	"internet": true, "wifi": true, "devices": true,
 	"prs": true,
 }
 
@@ -84,7 +84,7 @@ type pageData struct {
 // requests whose Origin/Sec-Fetch-Site headers say they came from another
 // site, with 403 — the CSRF defence for an unauthenticated LAN app (§6).
 // cfg is the whole configuration: the index renders the status checks and
-// the electricity panel from it. The poller feeds the four router panels
+// the electricity panel from it. The poller feeds the three router panels
 // (nil = the poller never started; the panels then show no data yet), prs the
 // pull request panel.
 func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller *mikrotik.Poller, prs *github.Poller) {

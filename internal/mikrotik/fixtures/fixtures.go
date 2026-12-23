@@ -68,10 +68,6 @@ func Handler() http.Handler {
 		switch path {
 		case "/TodayAndDayForward":
 			writeJSON(w, prices(nowHelsinki()))
-		case "/rest/system/resource":
-			writeJSON(w, resource(start))
-		case "/rest/system/health":
-			writeJSON(w, health())
 		case "/rest/interface":
 			writeJSON(w, interfaces(start))
 		case "/rest/ip/address":
@@ -107,34 +103,6 @@ func nowHelsinki() time.Time {
 		loc = time.UTC
 	}
 	return time.Now().In(loc)
-}
-
-// resource is /rest/system/resource: every value a STRING (the field
-// reference), including the raw byte-count memory values. cpu-load and
-// free-memory vary gently with the elapsed time so a live page visibly moves.
-func resource(start time.Time) map[string]string {
-	elapsed := time.Since(start)
-	total := int64(256) * 1024 * 1024
-	free := total/2 + int64(elapsed.Seconds()/30)%8*4*1024*1024
-	cpu := 5 + int(elapsed.Seconds()/10)%20
-	return map[string]string{
-		"board-name":   "hAP ax^2",
-		"version":      "7.26",
-		"uptime":       "1d7h44m20s",
-		"cpu-load":     fmt.Sprintf("%d", cpu),
-		"free-memory":  fmt.Sprintf("%d", free),
-		"total-memory": fmt.Sprintf("%d", total),
-	}
-}
-
-// health is /rest/system/health: a {name, value, type} list. The temperature
-// entry deliberately uses a device-specific name ("board-temperature1") so
-// the client's name matching is never tested against a hardcoded name.
-func health() []map[string]string {
-	return []map[string]string{
-		{"name": "board-temperature1", "value": "43", "type": "C"},
-		{"name": "voltage", "value": "24.4", "type": "V"},
-	}
 }
 
 // interfaces is /rest/interface?name=ether1: the WAN byte counters, rising

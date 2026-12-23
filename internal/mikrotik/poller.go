@@ -31,7 +31,7 @@ func NormalizeMAC(s string) string { return strings.ToLower(strings.TrimSpace(s)
 func ValidMAC(s string) bool { return macPattern.MatchString(NormalizeMAC(s)) }
 
 // Poller holds the poller state: the in-memory snapshot the panels read
-// (last rates, router info, joined wifi clients, last error) plus the
+// (last rates, joined wifi clients, last error) plus the
 // counter baseline and the wan_samples minute accumulator. The mutex
 // guards every field; the snapshot copy is what PanelData renders.
 type Poller struct {
@@ -45,8 +45,6 @@ type Poller struct {
 	rx       float64 // latest good rate, bit/s (kept across a counter reset)
 	tx       float64
 	hasRate  bool
-	res      Resource
-	temp     string // "" = the health menu provides no temperature
 	clients  []WifiClient
 	publicIP string
 	source   string
@@ -115,16 +113,6 @@ func (p *Poller) PollOnce(ctx context.Context) {
 
 	// Fetch everything; ANY failure makes the cycle a failed poll — the
 	// panels then show "router unreachable" with the error (§6).
-	res, err := p.cli.Resource(ctx)
-	if err != nil {
-		p.logFail(ctx, err)
-		return
-	}
-	health, err := p.cli.Health(ctx)
-	if err != nil {
-		p.logFail(ctx, err)
-		return
-	}
 	counters, err := p.cli.WANCounters(ctx, mk.WANInterface)
 	if err != nil {
 		p.logFail(ctx, err)
@@ -160,8 +148,6 @@ func (p *Poller) PollOnce(ctx context.Context) {
 	p.mu.Lock()
 	p.lastErr = ""
 	p.lastPoll = now
-	p.res = res
-	p.temp = parseTemperature(health)
 	p.publicIP = publicIP
 	p.source = mk.WiFiSource
 	p.clients = joinWiFiClients(regs, leases)
@@ -249,8 +235,6 @@ type snapshot struct {
 	lastErr  string
 	rx, tx   float64
 	hasRate  bool
-	res      Resource
-	temp     string
 	clients  []WifiClient
 	publicIP string
 	source   string
@@ -263,7 +247,6 @@ func (p *Poller) Snapshot() snapshot {
 	return snapshot{
 		lastPoll: p.lastPoll, lastErr: p.lastErr,
 		rx: p.rx, tx: p.tx, hasRate: p.hasRate,
-		res: p.res, temp: p.temp,
 		clients: p.clients, publicIP: p.publicIP, source: p.source,
 	}
 }

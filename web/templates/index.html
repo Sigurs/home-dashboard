@@ -186,11 +186,11 @@
 			{{template "checks" .}}
 		</section>
 
-		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity prices">
+		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity cost">
 			{{template "electricity" .}}
 		</section>
 
-		{{/* The four router panels (PLAN.md §6). The poller degrades
+		{{/* The three router panels (PLAN.md §6). The poller degrades
 		     instead of failing the page: a nil panel means the panel's
 		     database query failed (logged server-side); Unreachable means
 		     the last poll failed and the error is remembered in memory. */}}
@@ -200,10 +200,6 @@
 
 		<section class="nc-panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
 			{{template "wifi" .}}
-		</section>
-
-		<section class="nc-panel router-health" data-refresh="60" data-fragment="health" aria-label="Router health">
-			{{template "health" .}}
 		</section>
 
 		<section class="nc-panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">

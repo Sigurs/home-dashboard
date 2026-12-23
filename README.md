@@ -201,8 +201,8 @@ read-only user — never an admin account. Create it in the router's terminal
 
 What the policy grants:
 
-- `read` — read every setting (system resource, health, interfaces, DHCP
-  leases, the wifi registration table).
+- `read` — read every setting (the dashboard reads interfaces, addresses,
+  DHCP leases and the wifi registration table).
 - `api` — use the API service.
 - `rest-api` — use the REST endpoints under `/rest/...`, the only thing the
   dashboard calls.

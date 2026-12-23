@@ -1,6 +1,6 @@
 // Package mikrotik is the router integration (PLAN.md §6): a read-only REST
 // client, a poller that turns the answers into traffic rates, wan_samples
-// rows and device bookkeeping, and the data for the four router panels.
+// rows and device bookkeeping, and the data for the three router panels.
 //
 // The field names follow the verified REST field reference
 // (/tmp/opencode/mikrotik-rest-fields.md), which corrects PLAN.md's guesses
@@ -130,53 +130,6 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	n, err := strconv.ParseInt(s, 10, 64)
 	*f = flexInt(n)
 	return err
-}
-
-// Resource is one /rest/system/resource answer. All fields are strings,
-// including the raw byte-count memory values ("687116288") — the field
-// reference correction to PLAN.md's guessed "123.4Mi" form.
-type Resource struct {
-	BoardName   string `json:"board-name"`
-	Version     string `json:"version"`
-	Uptime      string `json:"uptime"`
-	CPULoad     string `json:"cpu-load"`
-	FreeMemory  string `json:"free-memory"`
-	TotalMemory string `json:"total-memory"`
-}
-
-// Resource fetches /rest/system/resource (single object).
-func (c *Client) Resource(ctx context.Context) (Resource, error) {
-	var r Resource
-	err := c.get(ctx, "/rest/system/resource", nil, &r)
-	return r, err
-}
-
-// HealthEntry is one /rest/system/health item. The temperature entry's name
-// varies by device (temperature, cpu-temperature, board-temperatureN, …),
-// so callers match on the name, never on a fixed one.
-type HealthEntry struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-	Type  string `json:"type"`
-}
-
-// Health fetches /rest/system/health. Boards without sensors answer []; the
-// x86/CHR menu answers a single object instead of a list — both decode to an
-// empty result rather than an error (the panel omits the temperature row).
-func (c *Client) Health(ctx context.Context) ([]HealthEntry, error) {
-	var raw json.RawMessage
-	if err := c.get(ctx, "/rest/system/health", nil, &raw); err != nil {
-		return nil, err
-	}
-	trimmed := strings.TrimSpace(string(raw))
-	if !strings.HasPrefix(trimmed, "[") {
-		return nil, nil // a single object: no sensor list on this device
-	}
-	var out []HealthEntry
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("mikrotik: parsing /rest/system/health: %w", err)
-	}
-	return out, nil
 }
 
 // Counters are the WAN interface byte counters (rx-byte/tx-byte).

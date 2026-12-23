@@ -34,63 +34,6 @@ func TestJoinWiFiClientsNameResolution(t *testing.T) {
 	}
 }
 
-func TestParseTemperatureVariableName(t *testing.T) {
-	// The health temperature name varies by device (field reference): match
-	// on the substring, never a fixed name.
-	got := parseTemperature([]HealthEntry{
-		{Name: "voltage", Value: "24.4", Type: "V"},
-		{Name: "board-temperature1", Value: "43", Type: "C"},
-	})
-	if got != "43 °C" {
-		t.Errorf("temperature = %q, want %q", got, "43 °C")
-	}
-	if parseTemperature([]HealthEntry{{Name: "voltage", Value: "24.4", Type: "V"}}) != "" {
-		t.Error("temperature found where none exists")
-	}
-	if parseTemperature(nil) != "" {
-		t.Error("temperature found in empty health list")
-	}
-}
-
-func TestFormatUptime(t *testing.T) {
-	cases := map[string]string{
-		"1d7h44m20s": "1d 7h 44m",  // seconds dropped once days are present
-		"7h44m20s":   "7h 44m 20s", // under a day: seconds kept
-		"43s":        "43s",
-		"3h25m10s":   "3h 25m 10s",
-		"1w2d":       "1w 2d",
-		"":           "—",
-		"garbage":    "garbage", // unparseable → shown as-is
-		"12":         "12",      // trailing digits without a unit → as-is
-	}
-	for in, want := range cases {
-		if got := formatUptime(in); got != want {
-			t.Errorf("formatUptime(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestFormatBytesRawByteCounts(t *testing.T) {
-	// The REST memory fields are raw byte-count strings (field reference).
-	cases := map[int64]string{
-		687116288:              "655.3 MiB",
-		123:                    "123 B",
-		2048:                   "2.0 KiB",
-		3 * 1024 * 1024 * 1024: "3.0 GiB",
-	}
-	for n, want := range cases {
-		if got := formatBytes(n); got != want {
-			t.Errorf("formatBytes(%d) = %q, want %q", n, got, want)
-		}
-	}
-	if got := memoryText("687116288", "1073741824"); got != "655.3 MiB / 1.0 GiB" {
-		t.Errorf("memoryText = %q", got)
-	}
-	if got := memoryText("not-a-number", "1024"); got != "—" {
-		t.Errorf("memoryText with garbage = %q, want —", got)
-	}
-}
-
 func TestFormatRate(t *testing.T) {
 	if got := formatRate(100e6); got != "100.0" {
 		t.Errorf("formatRate(100e6) = %q, want 100.0 (one decimal)", got)

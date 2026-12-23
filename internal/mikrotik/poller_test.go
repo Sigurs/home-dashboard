@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,6 +156,46 @@ func TestPollerRetainsLastGoodRateOnReset(t *testing.T) {
 
 // --- poller against the fixtures (database) ---------------------------------
 
+func TestPollOnceRequestsOnlyDisplayedData(t *testing.T) {
+	requireDB(t)
+	truncateRouterTables(t)
+	ctx := context.Background()
+
+	var paths []string // PollOnce sends its requests one after another
+	fixture := fixtures.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		fixture.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	p := NewPoller(testPool, testCfg(srv.URL))
+
+	polled := func() bool {
+		t.Helper()
+		panel, err := PanelData(ctx, testPool, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return panel.Polled
+	}
+	if polled() {
+		t.Error("Polled is true before the first poll")
+	}
+	p.PollOnce(ctx)
+	if !polled() {
+		t.Error("Polled is false after a successful poll")
+	}
+
+	if len(paths) == 0 {
+		t.Fatal("the poll sent no requests")
+	}
+	for _, path := range paths {
+		if strings.HasPrefix(path, "/rest/system/") {
+			t.Errorf("poll requested %s, which no panel shows", path)
+		}
+	}
+}
+
 func TestPollOnceWritesSampleAndDevices(t *testing.T) {
 	requireDB(t)
 	truncateRouterTables(t)
@@ -187,12 +228,6 @@ func TestPollOnceWritesSampleAndDevices(t *testing.T) {
 	}
 	if len(s.clients) != 3 {
 		t.Errorf("wifi clients = %d, want 3", len(s.clients))
-	}
-	if s.res.BoardName == "" {
-		t.Error("resource snapshot empty")
-	}
-	if s.temp == "" {
-		t.Error("temperature snapshot empty")
 	}
 
 	// Exactly one wan_samples row, in the current minute bucket, with the

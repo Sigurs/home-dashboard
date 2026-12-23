@@ -1471,6 +1471,19 @@ three.
   runs with their logs and statuses of all repositories of its owner.
 - **Not covered:** private repositories of accounts other than the token's owner.
 
+### Post-plan: Router health removed (owner request, OpenSpec change `panel-polish`)
+
+- **Router health is gone**, with its fragment and the two `/rest/system/` requests:
+  its CPU load and memory are available as SNMP host metrics, if a status check for
+  the router has SNMP on. Model, RouterOS version, uptime and temperature are no
+  longer shown.
+- **Internet took its place**, and wifi clients spans two rows beside Internet and
+  new devices, so the grid has no hole.
+- **The tiles' "a poll has landed" signal** came from the health data and is now
+  `Panel.Polled`.
+- **"Electricity" is titled "Electricity cost"**; the fragment and config keys keep
+  their names.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1499,7 +1512,7 @@ three.
 - **Visual look (all phases).** The page was checked in headless Chromium and
   Firefox (`ui-refresh`), never in Safari or on a real phone. Run `./build.sh up` and open
   http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,
-  bookmarks grid, electricity + checks, internet + health, wifi/new
+  bookmarks grid, checks + electricity, wifi beside internet and new
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
   it), icon fallbacks, the ⓘ about page, and the one-column collapse
   under 800 px. `./build.sh down` when done.
@@ -1524,8 +1537,7 @@ three.
   3. `set -a; . ./.env.local; set +a` then run the dashboard (or
      `./build.sh up` with the real values in `config.compose.yaml`).
   4. Confirm on the page: Internet rates non-zero and moving, public IP
-     yours, wifi rows named and sorted, health model/version/uptime/
-     temperature present, and one `mikrotik poll ok=true` log line per
+     yours, wifi rows named and sorted, and one `mikrotik poll ok=true` log line per
      cycle. If a panel shows "—", the field reference may need another
      look at your RouterOS version's answers.
 - **§9 config example (phase 05b).** `config.example.yaml` is no longer
