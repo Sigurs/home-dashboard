@@ -239,14 +239,14 @@ Scheduling and display:
 - **Security headers:**
   - `Content-Security-Policy: default-src 'self'; img-src * data:; style-src 'self'; script-src 'self'`
   - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: no-referrer`
+  - `Referrer-Policy: same-origin`
 - **Shutdown.** On SIGTERM, cancel the context, wait for the pollers to stop, and close the database pool.
 
 ## 7. Page layout
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ [argocd] [notes] [chat] [+]        [ / search…            ]    ✎   ⓘ     │ short links, search, edit mode, about
+│ [argocd] [notes] [chat]            [ / search…            ]    ✎   ⓘ     │ short links, search, edit mode, about
 ├───────────────┬───────────────┬────────────────┬─────────────────────────┤
 │ ⚡ 4.21 c/kWh │ ↓ 84 Mbit/s   │ ● 11/12 up     │ 📶 17 wifi clients      │ summary tiles (refresh 10 s)
 │   cheap       │ ↑ 6 Mbit/s    │   nas-ssh down │   2 new devices         │

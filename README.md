@@ -113,7 +113,7 @@ is absent. `${VAR}` references are expanded from the environment at startup
 | `mikrotik.ca_file` | empty | Path to the router's CA certificate; wins over `insecure_skip_verify` when both are set. |
 | `mikrotik.wan_interface` | `ether1` | Interface the WAN rates are read from. |
 | `mikrotik.wifi_source` | `wifi` | Which wifi table to read: `wifi`, `wireless` or `capsman`. |
-| `mikrotik.poll_interval` | `10s` | Router poll cycle (duration string). |
+| `mikrotik.poll_interval` | `10s` | Router poll cycle (duration string, greater than 0). |
 | `electricity.url` | `https://api.spot-hinta.fi/TodayAndDayForward` | Spot-price endpoint. |
 | `electricity.vat_percent` | `25.5` | VAT added to the no-tax price for display. |
 | `electricity.margin_c_per_kwh` | `0` | Margin in c/kWh added for display. |
@@ -134,13 +134,18 @@ Each `checks` entry:
 | `type` | — (required) | `http`, `tcp` or `ssh`. |
 | `target` | — (required) | URL (http), `host:port` (tcp) or `host:port` (ssh). |
 | `group` | empty | Optional panel group heading. |
-| `interval` | `30s` | Time between runs. |
-| `timeout` | `5s` | Per-run timeout. |
+| `interval` | `30s` | Time between runs, greater than 0. |
+| `timeout` | `5s` | Per-run timeout, greater than 0. |
 | `expect_status` | `0` | http only: an extra status counted healthy on top of the 200–399 range. |
 | `tls_skip_verify` | `false` | http only: skip certificate verification. |
 | `private` | `false` | Blur the check's name until clicked (same reveal as the public IP and MACs) — for names that are sensitive on a shared screen. Status, latency and uptime stay visible. |
 | `snmp_enabled` | `false` | Show the host's CPU, RAM and disk utilization. Needs `snmp_host`. |
 | `snmp_host` | empty | Host or `host:port` (default port 161) the metrics are read from. |
+
+When you add or edit a check in edit mode (✎), **Test** runs it once with the
+values in the form and shows the state, latency and detail without saving
+anything. A test ends after the check's timeout, at most 10 seconds. SNMP
+metrics are not tested.
 
 ## build.sh
 

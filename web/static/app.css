@@ -97,6 +97,29 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 	}
 }
 
+/* --- outdated sections -------------------------------------------------------
+   app.js marks a live section that could not be refreshed for a while. The note
+   is on the panel's top line, opposite the title, so nothing moves. Not in edit
+   mode: a filter would trap the popovers inside the section. */
+.is-stale { position: relative; }
+body:not(.editing) .is-stale > :not(.stale-note) { filter: grayscale(1); }
+.stale-note {
+	position: absolute;
+	top: -0.6rem;
+	right: 0.6rem;
+	padding: 0 0.4rem;
+	font-size: 0.75rem;
+	white-space: nowrap;
+	color: var(--nc-yellow);
+	background: var(--nc-popover);
+}
+
+/* The main area scrolls and would clip the note above the tiles: extend it into
+   the gap above. The padding makes up for the margin, so nothing moves. */
+@media (min-width: 801px) {
+	.dashboard-page main:has(> .tiles.is-stale) { margin-top: -0.6rem; padding-top: 0.6rem; }
+}
+
 /* --- top bar --------------------------------------------------------------- */
 
 nav,
@@ -185,6 +208,22 @@ body:not(.editing):not(:has(#edit-toggle:checked)) .edit-only { display: none; }
 .check-form input:not([type="checkbox"]),
 .check-form select { width: 100%; }
 
+/* Only the script can run a test, and only it sets this class. */
+body:not(.editing) .check-test { display: none; }
+/* Out of the grid while empty, so that it adds no gap. */
+.check-result:empty { position: absolute; }
+
+/* The error app.js puts in a rejected form or a todo's row, and a check's test
+   result: a line of its own that wraps and, with no width of its own, does not
+   widen the popover. */
+:is(form, .todo) > :is(.nc-alert, .check-result) {
+	grid-column: 1 / -1;
+	width: 0;
+	min-width: 100%;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
 .topbar-data { position: relative; }
 .topbar-data textarea { width: 100%; font-family: var(--nc-mono); }
 
@@ -195,13 +234,18 @@ body:not(.editing):not(:has(#edit-toggle:checked)) .edit-only { display: none; }
 .todo-add { margin-bottom: 0.4rem; }
 .todo-add input[type="date"] { width: 10rem; }
 .todo { gap: 0.4rem; }
+.todo:has(> .nc-alert) { flex-wrap: wrap; }
 .todo-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* app.js sets this while a todo change is being stored. */
+[data-busy] .drag-handle { pointer-events: none; }
 
 /* The done toggle is an empty box; its tick shows on hover and focus. */
 .todo-done { display: inline-flex; }
 .todo-done .nc-iconbtn { width: 1.25rem; height: 1.25rem; border: var(--nc-px) solid var(--nc-border); }
 .todos-list .todo-done .nc-icon { opacity: 0; }
 .todos-list .nc-row:hover .todo-done .nc-icon,
+.todos-list .todo.done .todo-done .nc-icon,
 .todo-done button:focus-visible .nc-icon { opacity: 1; }
 
 /* Urgency: red overdue or today, yellow within 3 days, green later. */
@@ -224,6 +268,11 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 }
 .todo.done { color: var(--nc-muted); }
 .todo.done .todo-title { text-decoration: line-through; }
+
+/* A done todo at the end of its undo window; app.js moves it a second later. */
+@media (prefers-reduced-motion: no-preference) {
+	.todo.leaving { opacity: 0; transition: opacity 1s; }
+}
 
 @media (max-width: 800px) {
 	.todo-add input[name="title"] { flex-basis: 100%; }

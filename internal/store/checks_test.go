@@ -104,6 +104,12 @@ func TestCheckCRUDAndValidation(t *testing.T) {
 		{Name: "empty port", Type: "ssh", Target: "nas.lan:"},
 		{Name: "bad interval", Type: "http", Target: "https://ok.example.com", Interval: "half a minute"},
 		{Name: "bad timeout", Type: "http", Target: "https://ok.example.com", Timeout: "5x"},
+		{Name: "zero interval", Type: "http", Target: "https://ok.example.com", Interval: "0s"},
+		{Name: "unitless zero interval", Type: "http", Target: "https://ok.example.com", Interval: "0"},
+		{Name: "negative interval", Type: "http", Target: "https://ok.example.com", Interval: "-5s"},
+		{Name: "zero timeout", Type: "tcp", Target: "ok.example.com:80", Timeout: "0s"},
+		{Name: "unitless zero timeout", Type: "tcp", Target: "ok.example.com:80", Timeout: "0"},
+		{Name: "negative timeout", Type: "tcp", Target: "ok.example.com:80", Timeout: "-1s"},
 		{Name: "low status", Type: "http", Target: "https://ok.example.com", ExpectStatus: 99},
 		{Name: "high status", Type: "http", Target: "https://ok.example.com", ExpectStatus: 600},
 	}

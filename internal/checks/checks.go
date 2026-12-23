@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -243,7 +244,9 @@ func reconcile(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, runni
 }
 
 // runLoop is one check's goroutine: fire immediately, then once per the
-// check's interval, until its child context is cancelled.
+// check's interval, until its child context is cancelled. A stored row can
+// hold an interval or timeout that validation rejects today; such a check is
+// logged and not run (time.NewTicker panics on an interval of zero or less).
 func runLoop(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, c store.Check) {
 	interval, err := time.ParseDuration(c.Interval)
 	if err != nil {
@@ -253,6 +256,14 @@ func runLoop(ctx context.Context, pool *pgxpool.Pool, creds config.SNMP, c store
 	timeout, err := time.ParseDuration(c.Timeout)
 	if err != nil {
 		slog.Error("check", "name", c.Name, "err", err)
+		return
+	}
+	if interval <= 0 {
+		slog.Error("check", "name", c.Name, "err", fmt.Sprintf("interval %q: must be greater than 0", c.Interval))
+		return
+	}
+	if timeout <= 0 {
+		slog.Error("check", "name", c.Name, "err", fmt.Sprintf("timeout %q: must be greater than 0", c.Timeout))
 		return
 	}
 	ticker := time.NewTicker(interval)

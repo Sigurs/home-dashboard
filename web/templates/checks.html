@@ -59,6 +59,8 @@
 						<label><input type="checkbox" name="private"{{if .Private}} checked{{end}}> private</label>
 						<label><input type="checkbox" name="snmp_enabled"{{if .SNMPEnabled}} checked{{end}}> SNMP metrics</label>
 						<label class="wide">SNMP host<input name="snmp_host" value="{{.SNMPHost}}" placeholder="SNMP host or host:port"></label>
+						<button type="button" class="check-test">Test</button>
+						<output class="check-result"></output>
 						<button type="submit" class="nc-primary">Save</button>
 					</form>
 				</details>
@@ -113,6 +115,8 @@
 			<label><input type="checkbox" name="private"> private</label>
 			<label><input type="checkbox" name="snmp_enabled"> SNMP metrics</label>
 			<label class="wide">SNMP host<input name="snmp_host" placeholder="SNMP host or host:port"></label>
+			<button type="button" class="check-test">Test</button>
+			<output class="check-result"></output>
 			<button type="submit">Add</button>
 		</form>
 	</details>

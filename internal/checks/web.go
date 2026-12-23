@@ -7,6 +7,7 @@
 package checks
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -27,26 +29,39 @@ import (
 // use).
 const maxOrderBody = 4 << 20
 
+// Limits of the test route: it connects to whatever address the request
+// names, so a test is short and only a few run at a time. maxTestTimeout is
+// a variable so tests can shorten it.
+const (
+	maxTests      = 4
+	maxTestDetail = 200 // characters
+)
+
+var maxTestTimeout = 10 * time.Second
+
 // Register adds every check-management route to mux. Every route that
 // changes data is wrapped in http.CrossOriginProtection (Go 1.25+ stdlib):
 // it rejects requests whose Origin/Sec-Fetch-Site headers say they came
 // from another site, with 403 — the CSRF defence for an unauthenticated LAN
 // app (§6). reload is the scheduler's signal channel (buffered, capacity
 // 1); every successful mutation sends on it so the running set converges
-// without a restart.
+// without a restart. The test route changes nothing, but it makes the server
+// connect to an address from the request, so it is wrapped too.
 func Register(mux *http.ServeMux, pool *pgxpool.Pool, reload chan struct{}) {
-	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), reload: reload}
+	s := &server{pool: pool, cop: http.NewCrossOriginProtection(), reload: reload, tests: make(chan struct{}, maxTests)}
 
 	mux.Handle("POST /checks", s.cop.Handler(http.HandlerFunc(s.create)))
 	mux.Handle("POST /checks/{id}", s.cop.Handler(http.HandlerFunc(s.update)))
 	mux.Handle("POST /checks/{id}/delete", s.cop.Handler(http.HandlerFunc(s.delete)))
 	mux.Handle("POST /api/checks/order", s.cop.Handler(http.HandlerFunc(s.order)))
+	mux.Handle("POST /api/checks/test", s.cop.Handler(http.HandlerFunc(s.test)))
 }
 
 type server struct {
 	pool   *pgxpool.Pool
 	cop    *http.CrossOriginProtection
 	reload chan struct{}
+	tests  chan struct{} // holds one value per running test
 }
 
 // signal wakes the reconciler after a successful write. Non-blocking: the
@@ -201,4 +216,59 @@ func (s *server) order(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signal()
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// --- test API ----------------------------------------------------------------
+
+// test runs the check in the form once and answers with its state, latency
+// and detail. It stores nothing, signals nothing and reads no SNMP metrics.
+func (s *server) test(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad form"})
+		return
+	}
+	c, err := checkFromForm(r)
+	if err == nil {
+		if strings.TrimSpace(c.Name) == "" {
+			c.Name = "test" // a check can be tested before it has a name
+		}
+		c, err = store.PrepareCheck(c)
+	}
+	var timeout time.Duration
+	if err == nil {
+		timeout, err = time.ParseDuration(c.Timeout)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	// The buffered channel counts the running tests: a send that would
+	// block means all slots are taken.
+	select {
+	case s.tests <- struct{}{}:
+		defer func() { <-s.tests }()
+	default:
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many tests are running, try again in a moment"})
+		return
+	}
+
+	// The context as well as the timeout: it also ends the test when the
+	// client disconnects.
+	ctx, cancel := context.WithTimeout(r.Context(), maxTestTimeout)
+	defer cancel()
+	res := run(ctx, c, min(timeout, maxTestTimeout))
+
+	detail := res.detail
+	if chars := []rune(detail); len(chars) > maxTestDetail {
+		detail = string(chars[:maxTestDetail])
+	}
+	if !res.ok && timeout > maxTestTimeout {
+		detail += fmt.Sprintf(" (tests stop after %v)", maxTestTimeout)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     classify(res.ok, res.latency, res.certExpiry, time.Now(), SlowThreshold),
+		"latency_ms": res.latency.Milliseconds(),
+		"detail":     detail,
+	})
 }

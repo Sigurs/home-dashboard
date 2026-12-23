@@ -24,7 +24,7 @@
 </form>
 <ul class="todos-list nc-list">
 	{{range .Todos.Active}}
-	<li class="nc-row todo" data-id="{{.ID}}">
+	<li class="nc-row todo" data-id="{{.ID}}" data-position="{{.Position}}">
 		<span class="drag-handle" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 		{{/* The done toggle carries the explicit target state, so it
 		     works without JavaScript and a repeated submit is idempotent. */}}
@@ -66,7 +66,7 @@
 <label for="show-completed" class="todo-completed-toggle">Show completed ({{len .Todos.Completed}})</label>
 <ul class="todos-completed nc-list">
 	{{range .Todos.Completed}}
-	<li class="nc-row todo done" data-id="{{.ID}}">
+	<li class="nc-row todo done" data-id="{{.ID}}" data-position="{{.Position}}">
 		<span class="drag-handle" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 		<form class="todo-done" method="post" action="/todos/{{.ID}}/done">
 			<input type="hidden" name="done" value="false">

@@ -195,6 +195,46 @@ func TestTodoValidationRedirects(t *testing.T) {
 	}
 }
 
+// checkRedirect checks where a form handler sends the browser. app.js reads
+// this target to tell a rejected change from a stored one: "/" with a
+// non-empty error parameter, or exactly "/".
+func checkRedirect(t *testing.T, name string, rec *httptest.ResponseRecorder, rejected bool) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Errorf("%s = %d, want 303", name, rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !rejected {
+		if loc != "/" {
+			t.Errorf("%s: Location %q, want /", name, loc)
+		}
+		return
+	}
+	u, err := url.Parse(loc)
+	if err != nil {
+		t.Fatalf("%s: Location %q: %v", name, loc, err)
+	}
+	if u.Path != "/" || u.Query().Get("error") == "" {
+		t.Errorf("%s: Location %q, want / with an error", name, loc)
+	}
+}
+
+func TestTodoFormRedirectTargets(t *testing.T) {
+	resetTodos(t)
+	bad := url.Values{"title": {"  "}, "priority": {"high"}}
+	good := url.Values{"title": {"Buy milk"}, "priority": {"high"}}
+
+	checkRedirect(t, "rejected create", postForm(t, "/todos", bad), true)
+	checkRedirect(t, "stored create", postForm(t, "/todos", good), false)
+	todos, err := store.ListTodos(context.Background(), testPool)
+	if err != nil || len(todos) != 1 {
+		t.Fatalf("after create: %d todos, err %v", len(todos), err)
+	}
+	path := fmt.Sprintf("/todos/%d", todos[0].ID)
+	checkRedirect(t, "rejected update", postForm(t, path, bad), true)
+	checkRedirect(t, "stored update", postForm(t, path, good), false)
+}
+
 // --- done toggle ---------------------------------------------------------------
 
 func TestTodoDoneToggle(t *testing.T) {

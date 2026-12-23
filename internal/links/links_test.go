@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -518,6 +520,66 @@ func TestTitleLengthValidated(t *testing.T) {
 	}
 }
 
+// checkRedirect checks where a form handler sends the browser. app.js reads
+// this target to tell a rejected change from a stored one: "/" with a
+// non-empty error parameter, or exactly "/".
+func checkRedirect(t *testing.T, name string, rec *httptest.ResponseRecorder, rejected bool) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Errorf("%s = %d, want 303", name, rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !rejected {
+		if loc != "/" {
+			t.Errorf("%s: Location %q, want /", name, loc)
+		}
+		return
+	}
+	u, err := url.Parse(loc)
+	if err != nil {
+		t.Fatalf("%s: Location %q: %v", name, loc, err)
+	}
+	if u.Path != "/" || u.Query().Get("error") == "" {
+		t.Errorf("%s: Location %q, want / with an error", name, loc)
+	}
+}
+
+func TestFormRedirectTargets(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	link, err := store.CreateShortLink(ctx, testPool, "Link", "https://link.example.com", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, err := store.CreateBookmarkGroup(ctx, testPool, "Group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupID := fmt.Sprint(group.ID)
+	bookmark, err := store.CreateBookmark(ctx, testPool, group.ID, "Mark", "https://mark.example.com", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	badURL := url.Values{"title": {"T"}, "url": {"172.20.1.1:80"}, "group_id": {groupID}}
+	goodURL := url.Values{"title": {"T"}, "url": {"http://172.20.1.1:80"}, "group_id": {groupID}}
+	badName, goodName := url.Values{"name": {"  "}}, url.Values{"name": {"N"}}
+	for _, tc := range []struct {
+		path      string
+		bad, good url.Values
+	}{
+		{"/shortlinks", badURL, goodURL},
+		{fmt.Sprintf("/shortlinks/%d", link.ID), badURL, goodURL},
+		{"/groups", badName, goodName},
+		{"/groups/" + groupID, badName, goodName},
+		{"/bookmarks", badURL, goodURL},
+		{fmt.Sprintf("/bookmarks/%d", bookmark.ID), badURL, goodURL},
+	} {
+		checkRedirect(t, "rejected "+tc.path, postForm(t, tc.path, tc.bad), true)
+		checkRedirect(t, "stored "+tc.path, postForm(t, tc.path, tc.good), false)
+	}
+}
+
 // --- Cross-origin protection ------------------------------------------------------
 
 func TestCrossOriginPOSTForbidden(t *testing.T) {
@@ -526,14 +588,17 @@ func TestCrossOriginPOSTForbidden(t *testing.T) {
 	paths := []string{"/shortlinks", "/groups", "/bookmarks",
 		"/api/shortlinks/order", "/api/groups/order", "/api/bookmarks/order", "/api/import",
 		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order"}
-	for _, path := range paths {
-		req := httptest.NewRequest(http.MethodPost, path,
-			strings.NewReader(`{"ids":[1]}`))
-		req.Header.Set("Origin", "http://evil.example") // cross-origin
-		rec := httptest.NewRecorder()
-		testMux.ServeHTTP(rec, req)
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("POST %s cross-origin = %d, want 403", path, rec.Code)
+	// "null" is what a sandboxed iframe on any site sends.
+	for _, origin := range []string{"http://evil.example", "null"} {
+		for _, path := range paths {
+			req := httptest.NewRequest(http.MethodPost, path,
+				strings.NewReader(`{"ids":[1]}`))
+			req.Header.Set("Origin", origin) // cross-origin
+			rec := httptest.NewRecorder()
+			testMux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("POST %s from %s = %d, want 403", path, origin, rec.Code)
+			}
 		}
 	}
 }
@@ -887,6 +952,13 @@ func TestIndexRendersTodosPanel(t *testing.T) {
 	if !strings.Contains(completedList, "Done chore") {
 		t.Error("completed section is missing the done todo")
 	}
+	// app.js places a todo in its undo window by position.
+	if !strings.Contains(mainList, `data-position="0"`) {
+		t.Error("active list is missing the first todo's position")
+	}
+	if !strings.Contains(completedList, `data-position="5"`) {
+		t.Error("completed section is missing the done todo's position")
+	}
 
 	// Owner revision: the panel's controls are always visible — the
 	// quick-add row posts the create route, and every row carries its
@@ -1014,13 +1086,196 @@ func TestAppJSSizeBudget(t *testing.T) {
 	// growing into the application (§6 of PLAN.md). Raised 150 → 200 when
 	// the owner-requested public-IP blur-reveal added ~37 lines, and
 	// 200 → 250 when the electricity-chart cursor tooltip added ~21
-	// (PLAN.md §7 says "about 150"; recorded in NOTES.md).
+	// (PLAN.md §7 says "about 150"; recorded in NOTES.md). 250 → 300 when
+	// forms began to keep their input after a rejected change. 300 → 320
+	// for the undo window of a todo marked done. 320 → 380 for edit mode
+	// that survives a change, the mark on outdated sections and the check
+	// test (openspec change edit-stale-test-usability). 380 → 450 for the
+	// todo panel's updates in place (openspec change todo-inplace-updates).
 	src, err := fs.ReadFile(web.FS, "static/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "\n"); n > 250 {
-		t.Errorf("app.js is %d lines, budget is 250", n)
+	if n := strings.Count(string(src), "\n"); n > 450 {
+		t.Errorf("app.js is %d lines, budget is 450", n)
+	}
+}
+
+// app.js submits the add and edit forms itself so that a rejected change keeps
+// its input, and picks them by class. It also submits every form in the todo
+// panel. This fails when a form is left out, or when a new kind of form is not
+// listed here.
+func TestIndexFormsSubmittedByScript(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	if _, err := store.CreateShortLink(ctx, testPool, "Link", "https://link.example.com", ""); err != nil {
+		t.Fatal(err)
+	}
+	group, err := store.CreateBookmarkGroup(ctx, testPool, "Group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateBookmark(ctx, testPool, group.ID, "Mark", "https://mark.example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateCheck(ctx, testPool, store.Check{Name: "Check", Type: "tcp", Target: "db:5432"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"Active", "Completed"} {
+		if _, err := store.CreateTodo(ctx, testPool, title, "low", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.SetTodoDone(ctx, testPool, 2, true); err != nil {
+		t.Fatal(err)
+	}
+
+	src, err := fs.ReadFile(web.FS, "static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `"form.nc-form:not([data-confirm]), form.add-group, form.todo-add"`) {
+		t.Error("app.js does not use the selector this test checks")
+	}
+	if !strings.Contains(string(src), ".todos form") {
+		t.Error("app.js does not submit the forms of the todo panel")
+	}
+
+	// Every form on the page, and whether the script submits it.
+	want := map[string]bool{
+		"/shortlinks": true, "/shortlinks/1": true, "/shortlinks/1/delete": false,
+		"/groups": true, "/groups/1": true, "/groups/1/delete": false,
+		"/bookmarks": true, "/bookmarks/1": true, "/bookmarks/1/delete": false,
+		"/checks": true, "/checks/1": true, "/checks/1/delete": false,
+		"/todos": true, "/todos/1": true, "/todos/1/delete": true, "/todos/1/done": true,
+		"/todos/2": true, "/todos/2/delete": true, "/todos/2/done": true,
+		"/api/import": false,
+	}
+	action := regexp.MustCompile(`action="([^"]*)"`)
+	class := regexp.MustCompile(`class="([^"]*)"`)
+	seen := map[string]bool{}
+	body := get(t, "/").Body.String()
+	panel := todosPanel(t, body)
+	for _, tag := range regexp.MustCompile(`<form[^>]*>`).FindAllString(body, -1) {
+		path := action.FindStringSubmatch(tag)[1]
+		var classes []string
+		if m := class.FindStringSubmatch(tag); m != nil {
+			classes = strings.Fields(m[1])
+		}
+		selected := slices.Contains(classes, "nc-form") && !strings.Contains(tag, "data-confirm") ||
+			slices.Contains(classes, "add-group") || slices.Contains(classes, "todo-add") ||
+			strings.Contains(panel, tag)
+		if wanted, known := want[path]; !known || selected != wanted {
+			t.Errorf("form %s: submitted by the script = %v, want %v (listed: %v)", path, selected, wanted, known)
+		}
+		seen[path] = true
+	}
+	for path := range want {
+		if !seen[path] {
+			t.Errorf("form %s is not on the page", path)
+		}
+	}
+}
+
+// todosPanel returns the one section with the class todos.
+func todosPanel(t *testing.T, body string) string {
+	t.Helper()
+	panels := regexp.MustCompile(`(?s)<section class="nc-panel todos".*?</section>`).FindAllString(body, -1)
+	if len(panels) != 1 {
+		t.Fatalf("%d todo panels, want 1", len(panels))
+	}
+	return panels[0]
+}
+
+// app.js replaces the content of the todo panel with that of a new page. It
+// finds the parts by this markup.
+func TestIndexTodosMarkupForScript(t *testing.T) {
+	resetTables(t)
+	ctx := context.Background()
+	for _, title := range []string{"Active", "Completed"} {
+		if _, err := store.CreateTodo(ctx, testPool, title, "low", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.SetTodoDone(ctx, testPool, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	body := get(t, "/").Body.String()
+	panel := todosPanel(t, body)
+	for _, part := range []string{`class="todo-add"`, `id="show-completed"`,
+		`<ul class="todos-list `, `<ul class="todos-completed `} {
+		if n := strings.Count(panel, part); n != 1 {
+			t.Errorf("%d times %s in the panel, want 1", n, part)
+		}
+	}
+	rows := regexp.MustCompile(`(?s)<li class="nc-row todo.*?</li>`).FindAllString(panel, -1)
+	if len(rows) != 2 {
+		t.Fatalf("%d todo rows, want 2", len(rows))
+	}
+	for i, row := range rows {
+		action := fmt.Sprintf(`action="/todos/%d`, i+1)
+		for _, part := range []string{fmt.Sprintf(`data-id="%d"`, i+1), `data-position="`, `class="item-edit"`,
+			action + `"`, action + `/done"`, action + `/delete"`} {
+			if n := strings.Count(row, part); n != 1 {
+				t.Errorf("%d times %s in row %d, want 1", n, part, i+1)
+			}
+			if strings.HasPrefix(part, "action") && strings.Count(body, part) != 1 {
+				t.Errorf("%s is not unique on the page", part)
+			}
+		}
+	}
+}
+
+// The pencil is the only control that turns on edit mode. The top bar's + is the
+// one of the add-short-link form, which app.css shows in edit mode only.
+func TestIndexTopBarControls(t *testing.T) {
+	resetTables(t)
+	body := get(t, "/").Body.String()
+	if n := strings.Count(body, `<label for="edit-toggle"`); n != 1 {
+		t.Errorf("%d labels for the edit toggle, want 1", n)
+	}
+	if !strings.Contains(body, `<label for="edit-toggle" class="nc-iconbtn" title="Edit mode">`) {
+		t.Error("the pencil label for the edit toggle is missing")
+	}
+	nav := regexp.MustCompile(`(?s)<nav.*?</nav>`).FindString(body)
+	if n := strings.Count(nav, "nc-icon-plus"); n != 1 {
+		t.Errorf("%d + icons in the top bar, want 1", n)
+	}
+	if !regexp.MustCompile(`<li class="edit-only add-new">\s*<details>\s*<summary[^>]*aria-label="Add short link"`).MatchString(nav) {
+		t.Error("the add-short-link control is missing from the top bar")
+	}
+}
+
+// A browser may restore a checkbox on reload, but edit mode must start off.
+func TestIndexEditToggleNotRestored(t *testing.T) {
+	resetTables(t)
+	tag := regexp.MustCompile(`<input[^>]*id="edit-toggle"[^>]*>`).FindString(get(t, "/").Body.String())
+	if !strings.Contains(tag, `autocomplete="off"`) {
+		t.Errorf("edit toggle %q is missing autocomplete=\"off\"", tag)
+	}
+}
+
+// Both check forms have one test button, which must not submit the form, and
+// one empty place for the result.
+func TestIndexCheckFormsHaveTest(t *testing.T) {
+	resetTables(t)
+	if _, err := store.CreateCheck(context.Background(), testPool,
+		store.Check{Name: "Check", Type: "tcp", Target: "db:5432"}); err != nil {
+		t.Fatal(err)
+	}
+	forms := regexp.MustCompile(`(?s)<form class="[^"]*check-form".*?</form>`).FindAllString(get(t, "/").Body.String(), -1)
+	if len(forms) != 2 {
+		t.Fatalf("%d check forms, want the edit and the add form", len(forms))
+	}
+	for i, form := range forms {
+		if strings.Count(form, "check-test") != 1 ||
+			strings.Count(form, `<button type="button" class="check-test">`) != 1 {
+			t.Errorf("form %d: want one test button of type button", i)
+		}
+		if strings.Count(form, "<output") != 1 ||
+			strings.Count(form, `<output class="check-result"></output>`) != 1 {
+			t.Errorf("form %d: want one empty output", i)
+		}
 	}
 }
 
