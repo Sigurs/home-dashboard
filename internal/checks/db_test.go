@@ -410,6 +410,60 @@ func TestSchedulerAddEditDelete(t *testing.T) {
 	}
 }
 
+// TestSchedulerSkipsNonPositiveDurations: stored checks whose interval or
+// timeout is zero or negative (the seeding does not validate) are not run and
+// don't stop the server or the other checks; they can be corrected and
+// deleted through the handlers.
+func TestSchedulerSkipsNonPositiveDurations(t *testing.T) {
+	requireDB(t)
+	resetChecks(t)
+	ctx := context.Background()
+
+	target := lineServer(t, "")
+	bad := []config.Check{
+		{Name: "zero interval", Type: "tcp", Target: target, Interval: "0s", Timeout: "1s"},
+		{Name: "negative interval", Type: "tcp", Target: target, Interval: "-5s", Timeout: "1s"},
+		{Name: "zero timeout", Type: "tcp", Target: target, Interval: "50ms", Timeout: "0s"},
+		{Name: "negative timeout", Type: "tcp", Target: target, Interval: "50ms", Timeout: "-1s"},
+	}
+	good := config.Check{Name: "good", Type: "tcp", Target: target, Interval: "50ms", Timeout: "1s"}
+	if err := store.SeedChecks(ctx, testPool, append(bad, good)); err != nil {
+		t.Fatal(err)
+	}
+	startReconciler(t)
+	goodRuns := func(what string) {
+		t.Helper()
+		n := countResults(t, "good")
+		waitFor(t, func() bool { return countResults(t, "good") > n+2 }, "the good check to run "+what)
+	}
+	goodRuns("next to the bad ones")
+
+	groups, err := PanelData(ctx, testPool)
+	if err != nil || len(groups) != 1 || len(groups[0].Checks) != len(bad)+1 {
+		t.Fatalf("PanelData = %+v, %v, want every check in one group", groups, err)
+	}
+	for i, c := range bad {
+		if n := countResults(t, c.Name); n != 0 {
+			t.Errorf("%s: %d results, want none", c.Name, n)
+		}
+		row := groups[0].Checks[i]
+		if row.Name != c.Name || row.Status != StatusUnknown || row.Interval != c.Interval || row.Timeout != c.Timeout {
+			t.Errorf("%s: row %+v, want unknown with the stored values", c.Name, row)
+		}
+	}
+
+	checkRedirect(t, "correction", postForm(t, fmt.Sprintf("/checks/%d", groups[0].Checks[0].ID), url.Values{
+		"name": {bad[0].Name}, "type": {"tcp"}, "target": {target}, "interval": {"50ms"}, "timeout": {"1s"}}), false)
+	waitFor(t, func() bool { return countResults(t, bad[0].Name) > 1 }, "the corrected check to run")
+
+	checkRedirect(t, "delete", postForm(t, fmt.Sprintf("/checks/%d/delete", groups[0].Checks[1].ID), nil), false)
+	stored, err := store.ListChecks(ctx, testPool)
+	if err != nil || len(stored) != len(bad) {
+		t.Errorf("after the delete: %d checks, %v, want %d", len(stored), err, len(bad))
+	}
+	goodRuns("after the delete")
+}
+
 // TestReconcilerSafetyTickerAndSignal: convergence without any signal — an
 // external database edit (here: a direct INSERT bypassing the handlers) is
 // picked up by the slow safety ticker; with a signal the reconcile happens

@@ -334,13 +334,13 @@ change and commits. This file records decisions, deviations, proposals and block
   `/healthz` + `/static/` and gained `SecurityHeaders`
   (CSP `default-src 'self'; img-src * data:; style-src 'self';
   script-src 'self'`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer`).
+  `Referrer-Policy: same-origin`).
 - **Vendored file renamed** `Sortable.min.js` → `sortable.min.js`: the
   template and tests reference the lowercase name and Linux is
   case-sensitive.
-- **Top bar `[+]`** (§7): a `<label for="edit-toggle">` that turns on edit
-  mode and reveals the add form. A label works without JavaScript (the
-  checkbox drives CSS `:has`), so it degrades like the rest of the page.
+- **Top bar `[+]`** (§7): a `<label for="edit-toggle">` that turned on edit
+  mode and revealed the add form. Removed by `fix-form-input-loss`: the ✎
+  button does the same. The short-link list has its own + in edit mode.
 - **Review fixes (orchestrator, before archive):**
   - Reorder and form handlers no longer leak database internals: only
     `ErrInvalidEntry` messages reach the client (400 / page banner); any
@@ -1329,6 +1329,121 @@ library `github.com/gosnmp/gosnmp` v1.47.0 and the test-only base image
 - **Search never hid anything before:** `display: flex` on the rows beat the
   `hidden` attribute. The theme now enforces it.
 - **801 to 1100 px uses two columns.** Three left no room for names.
+
+### Post-plan: forms keep their input, no + outside edit mode (owner request, OpenSpec change `fix-form-input-loss`)
+
+2026-12-23. Owner: *"if I add a new status check with invalid target, it wont let
+me fix it but empties it"* and *"if I press + in the top bar there appears a
+second +"*.
+
+- **Forms:** `app.js` sends the add and edit forms with fetch and reads the
+  existing redirect: `/?error=…` keeps the form open with the message inside it,
+  `/` loads the page. The handlers are unchanged, and without JavaScript the
+  error still shows on the page. The script picks forms by class
+  (`KEEP_INPUT`); a template test fails for a form that is not listed.
+- **The message is scrolled into view.** The add-check form can reach below the
+  window, where the error would go unnoticed.
+- **Top bar:** the + that only turned on edit mode is gone. Hiding it in edit
+  mode and letting it open the add form was tried first; the owner found it
+  unnecessary next to the ✎ button. Edit mode shows one +, for short links.
+- **`app.js` line budget** raised from 250 to 300; the file has 269 lines.
+- **Checked in Chromium and Firefox** in a container, against a temporary stack.
+- **Found here, fixed since:** forms the browser sends itself got a 403 on plain
+  http, see the `same-origin-referrer-policy` entry.
+
+### Post-plan: a todo marked done can be undone for a minute (owner request, OpenSpec change `todo-done-undo-window`)
+
+2026-12-23. Owner: *"When I click something done in the todo, I would like it to
+not immediately disappear. Give it like a minute or something and then fade it
+out - this way I can revert a misclick easy"*.
+
+- **Only the display waits.** Done is stored at once, so other tabs and devices
+  see the todo as completed, and the "Show completed" count includes it.
+  `app.js` moves the completed row back into the active list for 60 seconds.
+- **`sessionStorage` holds the end time per todo**, so that the minute survives a
+  page load. Where the browser blocks site data, it ends with the next page
+  load. Without JavaScript a done todo goes straight to the completed list.
+- **The row waits** while it is hovered, focused or edited, or any todo is
+  dragged. With reduced motion it moves without a fade.
+- **`app.js` line budget** raised from 300 to 320; the file has 313 lines.
+
+### Post-plan: edit mode stays on, outdated sections, testing a check (owner request, OpenSpec change `edit-stale-test-usability`)
+
+2026-12-23. The owner asked for *"other usability ideas"* and picked these
+three.
+
+- **Edit mode stays on** for the one page load after a save, add or delete made
+  in it. A `sessionStorage` flag does it, not a URL parameter, which would
+  survive reloads and bookmarks. The refresh stays paused in edit mode, so a new
+  check shows no result until it is off.
+- **Outdated sections:** a live section that could not be refreshed for three
+  intervals, and at least a minute, loses its colours and says "last updated N
+  min ago". A refresh now fails after 10 seconds, so a server that hangs counts.
+- **Test button** in the check forms: `POST /api/checks/test` runs the check
+  once with the rules of a saved check and stores nothing. SNMP is not tested.
+  The target is not logged, because it can belong to a private check.
+- **Accepted risk (SSRF):** anyone who can open the page can make the server
+  connect to an address of their choice and see the outcome. A saved check
+  already allows the same, and private addresses are what the dashboard
+  monitors. Limits: same-origin only, 10 seconds, 4 tests at a time, no
+  redirects followed, no response body returned, detail cut to 200 characters.
+  An ssh test can take 20 seconds, 10 to connect and 10 for the banner, and that
+  second part does not end when the browser disconnects.
+- **`app.js` line budget** raised from 320 to 380; the file has 378 lines.
+- **Checked in Chromium and Firefox** in a container, against a temporary stack.
+
+### Post-plan: check and poll durations must be greater than 0 (OpenSpec change `reject-nonpositive-durations`)
+
+2026-12-23. Found by reading the code, approved by the owner.
+
+- **Cause:** a check saved with the interval `0s` or a negative one stopped the
+  whole server, because Go's `time.NewTicker` panics on it. The check was
+  already stored, so every restart stopped again.
+- **Rule:** a check's interval and timeout must be greater than 0 when it is
+  created, updated or tested, and in the config file, where
+  `mikrotik.poll_interval` must be too. There is no other minimum.
+- **A stored check that breaks the rule is not run.** An error in the log names
+  it; the other checks keep running, and it can be corrected or deleted on the
+  page.
+- **A tcp check with the timeout `0s` no longer runs.** That used to mean "no
+  limit". The panel keeps showing its last result until retention removes it
+  after 7 days. In the config file the value stops the server from starting.
+
+### Post-plan: forms work over plain http under any name (OpenSpec change `same-origin-referrer-policy`)
+
+2026-12-23. Found while checking `fix-form-input-loss`, approved by the owner.
+
+- **Cause:** with `Referrer-Policy: no-referrer` browsers send `Origin: null`
+  with the forms they submit themselves (done toggle, delete, import, and all
+  forms without JavaScript). Over plain http under a name or IP other than
+  localhost they also leave out `Sec-Fetch-Site`, so the cross-origin protection
+  answered 403. Forms sent by the script were not affected.
+- **Fix:** the policy is now `same-origin`. Our own posts carry the real
+  `Origin`, and other sites still get no `Referer`.
+- **`Origin: null` stays rejected.** A sandboxed iframe on a hostile site sends
+  it too, so trusting it would defeat the CSRF defence.
+
+### Post-plan: todo changes update only the panel (owner request, OpenSpec change `todo-inplace-updates`)
+
+2026-12-23. Owner: *"Why do we get page reloads when todos are trigged?"*
+
+- **No page load** after adding, editing, deleting, completing or reopening a
+  todo. The server is unchanged: `app.js` already received the full page after
+  each form it sent, and now puts that page's todo panel in place of the shown
+  one. Without JavaScript the page still reloads, and so do the other panels.
+- **Kept:** the quick-add row, open edit forms and "Show completed" are moved
+  into the new content, so typed text is not lost.
+- **One request at a time.** Two parallel ones can be handled in either order,
+  and an older answer would then replace a newer one. A request also waits for a
+  running drag and for its order to be stored; while one runs, no drag starts.
+- **A failed toggle or delete** shows its message in the todo's row until the
+  next attempt or update.
+- **Double click:** a second toggle at the same place within half a second is
+  ignored, because it would undo the first or hit the row that moved there.
+- **Accepted:** after an update of the server, an open page has the old script
+  and gets newer HTML, like the live sections do. One page load fixes it.
+- **`app.js` line budget** raised from 380 to 450; the file has 450 lines.
+- **Checked in Chromium and Firefox** in a container, against a temporary stack.
 
 ## Proposed
 

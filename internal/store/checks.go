@@ -147,8 +147,8 @@ var checkTypes = map[string]bool{"http": true, "tcp": true, "ssh": true}
 // enforced by the database constraint and mapped in createCheck/updateCheck),
 // the type is http/tcp/ssh, an http target is an http/https URL (the links
 // rule — it rejects javascript: and friends), a tcp/ssh target is an
-// explicit host:port, interval/timeout parse as durations, the expect
-// status is 0 (unset) or 100–599, and the SNMP host is a host or host:port,
+// explicit host:port, interval/timeout parse as durations greater than
+// zero, the expect status is 0 (unset) or 100–599, and the SNMP host is a host or host:port,
 // required when SNMP is on. Failures wrap ErrInvalidEntry so handlers
 // answer 4xx. Validation lives here so every write path is covered.
 func validateCheck(c Check) error {
@@ -176,8 +176,12 @@ func validateCheck(c Check) error {
 		{"interval", c.Interval},
 		{"timeout", c.Timeout},
 	} {
-		if _, err := time.ParseDuration(d.value); err != nil {
+		parsed, err := time.ParseDuration(d.value)
+		if err != nil {
 			return fmt.Errorf("%w: %s %q: must be a duration", ErrInvalidEntry, d.field, d.value)
+		}
+		if parsed <= 0 {
+			return fmt.Errorf("%w: %s %q: must be greater than 0", ErrInvalidEntry, d.field, d.value)
 		}
 	}
 	if c.ExpectStatus != 0 && (c.ExpectStatus < 100 || c.ExpectStatus > 599) {
@@ -204,6 +208,17 @@ func withCheckDefaults(c Check) Check {
 		c.Timeout = "5s"
 	}
 	return c
+}
+
+// PrepareCheck returns c as it would be stored: trimmed, with the defaults
+// applied and validated. It touches no database, so the web UI can also use
+// it to test a check that is not saved.
+func PrepareCheck(c Check) (Check, error) {
+	c = withCheckDefaults(c)
+	if err := validateCheck(c); err != nil {
+		return Check{}, err
+	}
+	return c, nil
 }
 
 // mapCheckWriteError turns the database's unique-name violation into a
@@ -243,12 +258,12 @@ func ListChecks(ctx context.Context, pool *pgxpool.Pool) ([]Check, error) {
 // CreateCheck inserts a check at the end of the list and returns its new
 // row. An empty interval/timeout gets the 30 s / 5 s defaults.
 func CreateCheck(ctx context.Context, pool *pgxpool.Pool, c Check) (Check, error) {
-	c = withCheckDefaults(c)
-	if err := validateCheck(c); err != nil {
+	c, err := PrepareCheck(c)
+	if err != nil {
 		return Check{}, err
 	}
 	var out Check
-	err := pool.QueryRow(ctx, `
+	err = pool.QueryRow(ctx, `
 		INSERT INTO checks (name, type, target, grp, interval, timeout,
 		                      expect_status, tls_skip_verify, private,
 		                      snmp_enabled, snmp_host, position)
@@ -271,11 +286,11 @@ func CreateCheck(ctx context.Context, pool *pgxpool.Pool, c Check) (Check, error
 // timeout, expect status, the two flags and the SNMP switch and host). Position is not touched here —
 // reordering has its own route.
 func UpdateCheck(ctx context.Context, pool *pgxpool.Pool, id int64, c Check) error {
-	c = withCheckDefaults(c)
-	if err := validateCheck(c); err != nil {
+	c, err := PrepareCheck(c)
+	if err != nil {
 		return err
 	}
-	_, err := pool.Exec(ctx, `
+	_, err = pool.Exec(ctx, `
 		UPDATE checks SET name = $1, type = $2, target = $3, grp = $4,
 		                  interval = $5, timeout = $6, expect_status = $7,
 		                  tls_skip_verify = $8, private = $9,

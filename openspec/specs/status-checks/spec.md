@@ -341,3 +341,160 @@ assistive technology.
 - **WHEN** the panel shows an up, a warning, a down and an unknown check
 - **THEN** the four marks differ in shape
 - **AND** each has a text label naming the check and its state
+
+### Requirement: Rejected check forms keep their input
+
+With JavaScript, when adding or editing a check fails, the form SHALL stay open with every field
+as typed, including selections and checkboxes, and SHALL show the error as plain text inside the
+form, announced to assistive technology. This applies to a validation error, a failed connection
+and an unexpected response. A form SHALL NOT be sent again while a submission is in progress.
+
+#### Scenario: http target without a scheme can be corrected
+
+- **WHEN** the owner submits the add form with type http and the target `172.20.1.1:80`
+- **THEN** nothing is stored, and the form stays open with all values and shows the validation
+  error
+- **AND** after the target is changed to `http://172.20.1.1:80`, submitting again stores the check
+
+#### Scenario: rejected edit keeps the typed values
+
+- **WHEN** the owner changes several fields of a stored check, one of them invalid, and saves
+- **THEN** the form shows the error and the typed values, and the stored check is unchanged
+
+#### Scenario: server cannot be reached
+
+- **WHEN** the owner submits a check form and the connection fails
+- **THEN** the form says that the change could not be confirmed and keeps the input
+
+### Requirement: Check can be tested before saving
+
+With JavaScript, the check add and edit forms SHALL offer a test control that runs the check once
+with the values in the form and shows its state (up, warn or down, by the same rules as the
+panel), latency and detail as plain text inside the form, announced to assistive technology. The
+form SHALL stay open and unchanged. Without JavaScript the control SHALL NOT be shown.
+
+#### Scenario: working target
+
+- **WHEN** the owner fills in a reachable target and presses Test
+- **THEN** the form shows "up" with the latency and detail, and all values stay as typed
+
+#### Scenario: unreachable target
+
+- **WHEN** the owner presses Test for a tcp target where nothing listens
+- **THEN** the form shows "down" with the connection error
+
+#### Scenario: form changed after a test
+
+- **WHEN** a field changes while a test runs or after its result is shown
+- **THEN** no result for the earlier values is shown
+
+#### Scenario: dashboard cannot be reached
+
+- **WHEN** the owner presses Test and the request to the dashboard fails
+- **THEN** the form says that the test could not be run
+
+### Requirement: Test uses the rules of a saved check
+
+A test SHALL use the same defaults, validation and check code as a saved check, with two
+exceptions: the name may be empty, and a name that is already taken is not an error. Invalid
+values SHALL be answered with status 400 and the validation message, without connecting to the
+target. SNMP metrics SHALL NOT be read.
+
+#### Scenario: invalid target
+
+- **WHEN** a test is requested for an http check with target `172.20.1.1:80`
+- **THEN** the answer is 400 with the message that saving it would give
+
+#### Scenario: empty name
+
+- **WHEN** a test is requested with an empty name and otherwise valid values
+- **THEN** the check runs and its result is returned
+
+#### Scenario: SNMP switched on
+
+- **WHEN** a test is requested with SNMP on and a valid SNMP host
+- **THEN** the check runs and nothing is sent to the SNMP host
+
+### Requirement: Test stores nothing
+
+A test SHALL NOT create or change a check, write a result row or affect the running checks. The
+target SHALL NOT be written to the log.
+
+#### Scenario: nothing is left behind
+
+- **WHEN** a test has run
+- **THEN** the stored checks and results are the same as before, and the scheduler was not signalled
+
+### Requirement: Tests are limited
+
+The test route SHALL refuse cross-origin requests with status 403. Connecting and waiting for the
+answer SHALL each end after the check's timeout, at most 10 seconds. At most four tests SHALL run
+at a time; a further one SHALL be answered with status 429 and a message. An HTTP or TCP test
+SHALL stop when the client disconnects.
+
+#### Scenario: long timeout
+
+- **WHEN** a test with a timeout of 10 minutes is run against a server that never answers
+- **THEN** the test ends as down at the 10-second limit, and the detail names that limit
+
+#### Scenario: too many tests
+
+- **WHEN** four tests are running and another is requested
+- **THEN** it is answered with 429 at once, and tests are accepted again when one has ended
+
+#### Scenario: cross-origin request
+
+- **WHEN** a test request arrives with a cross-origin Origin header
+- **THEN** the answer is 403 and no connection to the target is made
+
+### Requirement: Test answer reveals no more than a saved check
+
+The answer to a test SHALL hold only the state, the latency and the first 200 characters of the
+detail a saved check would show, plus a note when the 10-second limit cut the timeout.
+
+#### Scenario: response body is not returned
+
+- **WHEN** an http target answers with a body
+- **THEN** the test's answer contains the response status and nothing of the body
+
+### Requirement: Check durations are positive
+
+A check's interval and timeout SHALL each be greater than zero. Creating, updating or testing a
+check with another value SHALL be rejected as a client error whose message names the field and the
+value, without storing anything or connecting to the target.
+
+#### Scenario: zero or negative interval
+
+- **WHEN** a check is created or updated with the interval `0s` or `-5s`
+- **THEN** the save is rejected with a message naming the interval, and nothing is stored
+
+#### Scenario: zero or negative timeout
+
+- **WHEN** a check is created or updated with the timeout `0s` or `-1s`
+- **THEN** the save is rejected with a message naming the timeout, and nothing is stored
+
+#### Scenario: test of a check
+
+- **WHEN** a test is requested for a check with the interval or timeout `0s`
+- **THEN** the answer is 400 with the message that saving it would give, and no connection is made
+
+### Requirement: A stored check that cannot run does not affect the rest
+
+A stored check whose interval or timeout is zero or negative SHALL NOT be run, and SHALL be logged
+as an error naming the check, the field and the value. The server and all other checks SHALL keep
+running. The check SHALL stay listed on the panel, where it can be edited and deleted.
+
+#### Scenario: server starts with such a check
+
+- **WHEN** the server starts and one stored check has the interval `0s`
+- **THEN** the server keeps running, the other checks write results, and this check writes none
+
+#### Scenario: check is corrected
+
+- **WHEN** the owner changes the interval of such a check to a positive duration and saves
+- **THEN** the check starts running without a server restart
+
+#### Scenario: check is deleted
+
+- **WHEN** the owner deletes such a check
+- **THEN** it is removed, and the other checks keep running

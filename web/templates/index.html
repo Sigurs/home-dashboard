@@ -52,9 +52,6 @@
 					</details>
 				</li>
 			</ul>
-			{{/* §7 top bar: [+] turns on edit mode, which reveals the add
-			     form; a label for the checkbox works without JavaScript. */}}
-			<label for="edit-toggle" class="nc-iconbtn" title="Add — shows the add form"><span class="nc-icon nc-icon-plus" aria-hidden="true"></span></label>
 		</nav>
 		<div class="topbar-right nc-end">
 			{{/* data-websearch carries the configured web-search fallback
@@ -62,7 +59,7 @@
 			<input type="search" id="search" placeholder="/ search…" autocomplete="off"
 				aria-label="Search bookmarks and short links"
 				data-websearch="{{.WebSearchURL}}">
-			<input type="checkbox" id="edit-toggle" class="nc-sr" aria-label="Edit mode">
+			<input type="checkbox" id="edit-toggle" class="nc-sr" autocomplete="off" aria-label="Edit mode">
 			<label for="edit-toggle" class="nc-iconbtn" title="Edit mode"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></label>
 			{{/* Export/import as a top-bar popover (owner: edit mode must
 			     not change the layout — a popover, not a new panel). */}}

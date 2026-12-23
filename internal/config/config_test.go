@@ -167,6 +167,48 @@ checks:
 			wantErr: `check "NAS web": bad interval "30"`,
 		},
 		{
+			name: "zero mikrotik poll interval",
+			yaml: `database_url: "postgres://x"
+mikrotik:
+  poll_interval: "0s"`,
+			wantErr: `mikrotik.poll_interval: "0s" must be greater than 0`,
+		},
+		{
+			name: "zero check interval",
+			yaml: `database_url: "postgres://x"
+checks:
+  - {name: "NAS web", type: tcp, target: "nas.lan:80", interval: "0s"}`,
+			wantErr: `check "NAS web": interval "0s" must be greater than 0`,
+		},
+		{
+			name: "zero check timeout",
+			yaml: `database_url: "postgres://x"
+checks:
+  - {name: "NAS web", type: tcp, target: "nas.lan:80", timeout: "0s"}`,
+			wantErr: `check "NAS web": timeout "0s" must be greater than 0`,
+		},
+		{
+			name: "negative mikrotik poll interval",
+			yaml: `database_url: "postgres://x"
+mikrotik:
+  poll_interval: "-1s"`,
+			wantErr: `mikrotik.poll_interval: "-1s" must be greater than 0`,
+		},
+		{
+			name: "negative check interval",
+			yaml: `database_url: "postgres://x"
+checks:
+  - {name: "NAS web", type: tcp, target: "nas.lan:80", interval: "-1s"}`,
+			wantErr: `check "NAS web": interval "-1s" must be greater than 0`,
+		},
+		{
+			name: "negative check timeout",
+			yaml: `database_url: "postgres://x"
+checks:
+  - {name: "NAS web", type: tcp, target: "nas.lan:80", timeout: "-1s"}`,
+			wantErr: `check "NAS web": timeout "-1s" must be greater than 0`,
+		},
+		{
 			name: "bad window duration",
 			yaml: `database_url: "postgres://x"
 electricity:

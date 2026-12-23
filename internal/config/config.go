@@ -156,8 +156,12 @@ func (c *Config) validate() error {
 		return fmt.Errorf("electricity: cheap_below (%g) must be below expensive_above (%g)",
 			c.Electricity.CheapBelow, c.Electricity.ExpensiveAbove)
 	}
-	if _, err := time.ParseDuration(c.Mikrotik.PollInterval); err != nil {
+	poll, err := time.ParseDuration(c.Mikrotik.PollInterval)
+	if err != nil {
 		return fmt.Errorf("mikrotik.poll_interval: bad duration %q", c.Mikrotik.PollInterval)
+	}
+	if poll <= 0 {
+		return fmt.Errorf("mikrotik.poll_interval: %q must be greater than 0", c.Mikrotik.PollInterval)
 	}
 	for i, w := range c.Electricity.Windows {
 		if _, err := time.ParseDuration(w); err != nil {
@@ -183,8 +187,12 @@ func (c *Config) validate() error {
 			{"interval", ch.Interval},
 			{"timeout", ch.Timeout},
 		} {
-			if _, err := time.ParseDuration(d.value); err != nil {
+			parsed, err := time.ParseDuration(d.value)
+			if err != nil {
 				return fmt.Errorf("check %q: bad %s %q", ch.Name, d.field, d.value)
+			}
+			if parsed <= 0 {
+				return fmt.Errorf("check %q: %s %q must be greater than 0", ch.Name, d.field, d.value)
 			}
 		}
 		if err := ValidateSNMPTarget(ch.SNMPEnabled, ch.SNMPHost); err != nil {

@@ -11,6 +11,48 @@ document.addEventListener("submit", (ev) => {
   if (form && !window.confirm(form.dataset.confirm)) ev.preventDefault();
 });
 
+// --- add and edit forms keep their input -------------------------------------
+// The server answers a rejected change with a redirect to /?error=…, which
+// would close the form and lose what was typed. So send the form with fetch
+// and show the error inside it. A stored change reloads the page or the todo panel.
+const KEEP_INPUT = "form.nc-form:not([data-confirm]), form.add-group, form.todo-add";
+const alertPlace = (form) => form.matches(KEEP_INPUT) ? form : form.closest(".todo"); // toggle, delete: the row
+document.addEventListener("submit", (ev) => {
+  const form = ev.target;
+  const isTodo = form.matches(".todos form");
+  if (ev.defaultPrevented || !(isTodo || form.matches(KEEP_INPUT))) return;
+  ev.preventDefault();
+  if (form.dataset.sending || form.matches(".todo-done") && isSecondClick(form)) return; // one request at a time
+  form.dataset.sending = "1";
+  alertPlace(form).querySelector(":scope > .nc-alert")?.remove();
+  const sent = checkFields(form);
+  if (isTodo) queueTodo(() => sendForm(form, sent, true)); else sendForm(form, sent, false);
+});
+
+async function sendForm(form, sent, isTodo) {
+  let message = "Could not confirm the change. Check the connection and whether it was saved.";
+  try {
+    // URLSearchParams: the handlers read url-encoded bodies, not multipart.
+    const res = await fetch(form.action, { method: "POST", body: sent, signal: isTodo ? AbortSignal.timeout(10000) : null });
+    const error = new URL(res.url).searchParams.get("error");
+    if (!error && res.ok) {
+      if (isTodo) return updateTodos(form, sent, await res.text());
+      keepEditMode();
+      return location.replace("/"); // not reload(): the address may be an old /?error=…
+    }
+    if (error) message = error;
+  } catch { /* no usable answer: keep the message above */ }
+  if (!form.isConnected) form = document.querySelector(`.todos form[action="${form.getAttribute("action")}"]`);
+  if (!form) return; // an earlier answer replaced the row, and the todo is gone
+  const alert = document.createElement("p");
+  alert.className = "nc-alert";
+  alert.setAttribute("role", "alert");
+  alert.textContent = message; // as text: it can quote what was typed
+  alertPlace(form).append(alert);
+  alert.scrollIntoView({ block: "nearest" }); // a form can reach below the window
+  delete form.dataset.sending;
+}
+
 // --- icon fallback: coloured first-letter badge -----------------------------
 // Capture phase: an <img> error does not bubble, so a bubble-phase listener
 // would never see it. Inline onerror is blocked by the CSP.
@@ -35,6 +77,19 @@ const editToggle = document.getElementById("edit-toggle");
 const syncEditClass = () => document.body.classList.toggle("editing", editToggle.checked);
 editToggle.addEventListener("change", syncEditClass);
 syncEditClass();
+
+// A change stored outside the todo panel loads the page again. This makes that
+// one load start in edit mode; the flag is read near the end of this file. The listener is for the
+// forms the browser submits: it runs after the two above, so a declined
+// prompt or a form sent with fetch is already prevented here.
+function keepEditMode() {
+  try {
+    if (editToggle.checked) sessionStorage.setItem("keep-edit", "1");
+  } catch { /* site data blocked: edit mode is off after the load */ }
+}
+document.addEventListener("submit", (ev) => {
+  if (!ev.defaultPrevented) keepEditMode();
+});
 
 // --- search -------------------------------------------------------------------
 const searchInput = document.getElementById("search");
@@ -88,24 +143,39 @@ document.addEventListener("keydown", (ev) => {
 // setTimeout per element (not setInterval): the next fetch is scheduled
 // only after the previous one settled, so responses never pile up. The
 // URL is a same-origin constant plus our own rendered attribute; a failed
-// fetch keeps the old content until the next cycle.
+// fetch keeps the old content until the next cycle. After three intervals,
+// and at least a minute, without a success the section says how old it is
+// and app.css takes its colours away.
 for (const el of document.querySelectorAll("[data-refresh]")) {
+  const interval = Number(el.dataset.refresh) * 1000;
+  const note = document.createElement("p");
+  note.className = "stale-note";
+  let lastOk = Date.now();
   const poll = async () => {
     // Edit mode pauses the swap: a periodic refresh would clobber open
     // edit forms and popovers (the checks panel is editable in place).
     if (!document.body.classList.contains("editing")) {
       try {
-        const res = await fetch("/fragment/" + el.dataset.fragment);
-        if (res.ok) {
-          el.innerHTML = await res.text();
-          syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
-          initCheckSortables(el); // the swap recreates ul.check-list; re-arm drag
+        // The timeout also covers reading the body of a server that hangs.
+        const res = await fetch("/fragment/" + el.dataset.fragment, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error("status " + res.status);
+        el.innerHTML = await res.text(); // also removes the note
+        el.classList.remove("is-stale");
+        lastOk = Date.now();
+        syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
+        initCheckSortables(el); // the swap recreates ul.check-list; re-arm drag
+      } catch { // offline, slow or an error status: keep the old content
+        const age = Date.now() - lastOk;
+        if (age >= Math.max(3 * interval, 60000)) {
+          note.textContent = `last updated ${Math.floor(age / 60000)} min ago`;
+          el.append(note);
+          el.classList.add("is-stale");
         }
-      } catch { /* offline or slow: keep the old content */ }
+      }
     }
-    setTimeout(poll, Number(el.dataset.refresh) * 1000);
+    setTimeout(poll, interval);
   };
-  setTimeout(poll, Number(el.dataset.refresh) * 1000);
+  setTimeout(poll, interval);
 }
 
 // --- secrets (public IP, wifi MACs): blurred until clicked -------------------
@@ -168,7 +238,8 @@ document.addEventListener("mousemove", (ev) => {
 function postOrder(url, body) {
   // Same-origin fetch: the browser adds the Origin header, which
   // CrossOriginProtection on the server checks.
-  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000) }; // a todo request can be waiting for this one
   return fetch(url, init).then((res) => {
     if (!res.ok) window.location.reload(); // roll the UI back to server truth
     return res;
@@ -218,13 +289,20 @@ function initSortables() {
       onEnd: (ev) => { if (ev.from === ev.to) saveBookmarks(ev.to); },
     });
   }
-  // The two todo lists reorder within themselves (owner request); no
-  // shared group — a todo changes list only via the done toggle, never
-  // by dragging.
+}
+
+// The two todo lists reorder within themselves (owner request); no
+// shared group — a todo changes list only via the done toggle, never
+// by dragging. Runs again after every update of the panel.
+let orderStored = Promise.resolve();
+function initTodoSortables() {
   for (const list of document.querySelectorAll("ul.todos-list, ul.todos-completed")) {
     new Sortable(list, {
       handle: ".drag-handle", animation: 150,
-      onEnd: () => postOrder("/api/todos/order", { ids: idsIn(list) }),
+      onEnd: () => {
+        [...list.children].forEach((row, i) => { row.dataset.position = i; }); // as the server will
+        orderStored = postOrder("/api/todos/order", { ids: idsIn(list) }).catch(() => {});
+      },
     });
   }
 }
@@ -234,4 +312,139 @@ function saveBookmarks(list) {
 }
 
 initSortables();
+initTodoSortables();
 initCheckSortables();
+
+// --- test a check before saving it ---------------------------------------------
+const checkFields = (form) => new URLSearchParams(new FormData(form));
+document.addEventListener("click", async (ev) => {
+  const form = ev.target.closest(".check-test")?.form;
+  if (!form || form.dataset.testing) return; // one test per form at a time
+  form.dataset.testing = "1";
+  const result = form.querySelector(".check-result");
+  const sent = checkFields(form);
+  result.textContent = "testing…";
+  let text = "The test could not be run. Check the connection to the dashboard.";
+  try {
+    const res = await fetch("/api/checks/test", { method: "POST", body: sent, signal: AbortSignal.timeout(30000) });
+    const answer = await res.json();
+    if (answer.error) text = answer.error;
+    else if (res.ok) text = `${answer.status} · ${answer.latency_ms} ms · ${answer.detail}`;
+  } catch { /* no usable answer: keep the message above */ }
+  delete form.dataset.testing;
+  // An answer for values that are no longer in the form would mislead.
+  if (String(checkFields(form)) !== String(sent)) return;
+  result.textContent = text;
+  result.scrollIntoView({ block: "nearest" }); // a form can reach below the window
+});
+document.addEventListener("input", (ev) => {
+  const result = ev.target.form?.querySelector(".check-result");
+  if (result) result.textContent = "";
+});
+
+// --- edit mode after a change: one page load only ------------------------------
+try {
+  if (sessionStorage.getItem("keep-edit")) {
+    sessionStorage.removeItem("keep-edit");
+    editToggle.checked = true;
+    syncEditClass();
+  }
+} catch { /* site data blocked */ }
+
+// --- todo panel: updated in place after a change --------------------------------
+// One request at a time, each sent when the answer before it is in place, so
+// every answer contains all earlier changes and none shows an older state.
+let todoQueue = Promise.resolve();
+function queueTodo(send) {
+  document.body.dataset.busy = "1"; // app.css: no drag can start
+  const turn = todoQueue = todoQueue.then(async () => {
+    while (document.querySelector(".sortable-chosen")) await new Promise((done) => setTimeout(done, 200));
+    await orderStored;
+    await send();
+    if (turn === todoQueue) delete document.body.dataset.busy;
+  });
+}
+
+// The answer comes so fast that the second click of a double click would hit
+// the control that is now in the same place, which can be the undo control.
+let toggleTop = 0, toggleGuard = 0; // where the last toggle was, and until when
+function isSecondClick(form) {
+  const before = toggleTop;
+  toggleTop = form.getBoundingClientRect().top;
+  return Date.now() < toggleGuard && Math.abs(toggleTop - before) < 20; // less than a row
+}
+
+function updateTodos(form, sent, html) { // html: the index page after the change
+  const panel = document.querySelector("section.todos");
+  const fresh = document.adoptNode(new DOMParser().parseFromString(html, "text/html").querySelector("section.todos"));
+  const focused = document.activeElement;
+  const byKeyboard = panel.contains(focused) && focused.matches(":focus-visible");
+  const focusedForm = focused.closest(".item-edit")?.querySelector("form") || focused.form;
+  const unchanged = String(checkFields(form)) === String(sent); // false: the user has typed on
+  const added = form.matches(".todo-add") && unchanged;
+  delete form.dataset.sending;
+  if (form.matches(".todo-done")) {
+    if (sent.get("done") === "true") undoUntil[form.closest(".todo").dataset.id] = Date.now() + 60000;
+    toggleGuard = Date.now() + 500;
+  }
+  // What the user may be working on moves into the new content, except the edit just saved.
+  const kept = [...panel.querySelectorAll(".todo-add, #show-completed, .item-edit[open]")]
+    .filter((el) => added || !unchanged || !el.contains(form));
+  for (const list of panel.querySelectorAll("ul")) Sortable.get(list)?.destroy();
+  panel.replaceChildren(...fresh.childNodes);
+  for (const el of kept) {
+    const id = el.closest(".todo")?.dataset.id;
+    panel.querySelector(id ? `[data-id="${id}"] .item-edit` : el.id ? "#" + el.id : ".todo-add")?.replaceWith(el);
+  }
+  placeUndoRows();
+  initTodoSortables();
+  document.querySelector("body > .nc-alert")?.remove(); // the error of an old /?error=…
+  history.replaceState(null, "", "/");
+  const title = panel.querySelector(".todo-add input");
+  const same = panel.querySelector(`form[action="${focusedForm?.getAttribute("action")}"]`);
+  let next = null; // after a mouse click: focus in the row would hold its undo window open
+  if (added) form.reset();
+  if (added && (focused === document.body || form.contains(focused))) next = title;
+  else if (panel.contains(focused)) next = focused; // it was moved, which drops the focus
+  else if (byKeyboard) next = same?.closest(".item-edit")?.querySelector("summary") || same?.querySelector("button") || title;
+  next?.focus({ preventScroll: true });
+}
+
+// --- undo window: a todo marked done stays in the list for a minute -----------
+// It is already stored as done. sessionStorage keeps the window across page loads.
+const undoUntil = {}; // todo id: end time in ms
+try { Object.assign(undoUntil, JSON.parse(sessionStorage.getItem("undoUntil"))); } catch { /* site data blocked */ }
+
+function placeTodo(list, row) {
+  // The server's order: by position, then by id.
+  const after = (el) => el.dataset.position - row.dataset.position || el.dataset.id - row.dataset.id;
+  list.insertBefore(row, [...list.children].find((el) => after(el) > 0) || null);
+}
+
+function endUndo(row) {
+  const busy = () => row.matches(":hover, :focus-within") || row.querySelector(".item-edit[open]") ||
+    document.querySelector(".todo.sortable-chosen");
+  row.classList.toggle("leaving", !busy()); // app.css fades it over a second
+  setTimeout(() => {
+    if (!row.isConnected) return; // replaced by an update, which started a new timer
+    if (!row.matches(".leaving") || busy()) return endUndo(row);
+    row.classList.remove("leaving");
+    placeTodo(document.querySelector(".todos-completed"), row);
+    delete undoUntil[row.dataset.id];
+  }, 1000);
+}
+
+// Puts the rows in their undo window back into the active list. An entry past
+// its end belongs to a row that is still held there or fading.
+function placeUndoRows() {
+  for (const [id, until] of Object.entries(undoUntil)) {
+    const row = document.querySelector(`.todos-completed [data-id="${id}"]`);
+    if (!row) { delete undoUntil[id]; continue; }
+    placeTodo(document.querySelector(".todos-list"), row);
+    setTimeout(endUndo, until - Date.now(), row);
+  }
+  try { sessionStorage.setItem("undoUntil", JSON.stringify(undoUntil)); } catch { /* site data blocked */ }
+}
+
+for (const id in undoUntil) if (undoUntil[id] <= Date.now()) delete undoUntil[id];
+placeUndoRows();

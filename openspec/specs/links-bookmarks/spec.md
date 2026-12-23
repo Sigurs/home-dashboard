@@ -182,10 +182,12 @@ SHALL be rejected with HTTP 403.
 
 ### Requirement: Top bar and edit mode
 
-The page SHALL render a top bar (PLAN.md §7) containing the short links, an
-add control, a search box, an edit-mode toggle (pencil icon) and an about
-placeholder. The edit-mode toggle SHALL show and hide the add/edit/delete
-controls and drag handles. Reordering by drag-and-drop SHALL use the vendored
+The page SHALL render a top bar (PLAN.md §7) containing the short links, a
+search box, an edit-mode toggle (pencil icon) and an about placeholder. The
+edit-mode toggle SHALL show and hide the add/edit/delete controls and drag
+handles. In edit mode the top bar SHALL also show exactly one add control,
+which opens the add-short-link form; while edit mode is off it SHALL show no
+add control. Reordering by drag-and-drop SHALL use the vendored
 SortableJS. Creating, editing and deleting entries SHALL work without
 JavaScript (plain form posts); search filtering and drag-and-drop require
 JavaScript.
@@ -195,6 +197,19 @@ JavaScript.
 - **WHEN** the user turns on edit mode
 - **THEN** the add/edit/delete controls and drag handles become visible
 - **AND** with JavaScript disabled the form-based editing still works
+
+#### Scenario: no add control outside edit mode
+
+- **WHEN** edit mode is off
+- **THEN** the top bar shows no add control, and the edit-mode toggle is
+  visible
+
+#### Scenario: one add control in edit mode
+
+- **WHEN** the user turns on edit mode, with or without JavaScript
+- **THEN** the top bar shows one add control and the add-short-link form is
+  closed
+- **AND** clicking that control opens the form
 
 ### Requirement: Search
 
@@ -239,3 +254,73 @@ nothing: local filtering only, no requests to any third party.
   with it unset
 - **THEN** the search input carries `data-websearch="<url>"` in the first
   case and an empty `data-websearch` attribute in the second
+
+### Requirement: Rejected link forms keep their input
+
+With JavaScript, when adding or editing a short link, bookmark or bookmark group fails, the form
+SHALL stay open with every field as typed and SHALL show the error as plain text inside the form,
+announced to assistive technology. This applies to a validation error, a failed connection and an
+unexpected response. A form SHALL NOT be sent again while a submission is in progress. Without
+JavaScript, the redirect with the error on the page SHALL remain.
+
+#### Scenario: rejected short link can be corrected
+
+- **WHEN** the user submits the add-short-link form with a title and the URL `172.20.1.1:80`
+- **THEN** the form stays open with both values and shows the validation error
+- **AND** after the URL is corrected, submitting again stores the link and shows it on the page
+
+#### Scenario: rejected edit keeps the typed values
+
+- **WHEN** the user edits a bookmark, enters a URL that is rejected and saves
+- **THEN** the form shows the error and the typed values, not the stored ones
+
+#### Scenario: server cannot be reached
+
+- **WHEN** the user submits a link form and the connection fails
+- **THEN** the form says that the change could not be confirmed and keeps the input
+
+#### Scenario: rejected form without JavaScript
+
+- **WHEN** a link form that fails validation is submitted with JavaScript disabled
+- **THEN** the browser is redirected to the index page, which shows the error
+
+### Requirement: Edit mode survives a change
+
+With JavaScript, when a form submitted in edit mode loads the page again, edit mode SHALL be on
+after that load. This SHALL apply to one page load only: any other visit or reload SHALL start
+with edit mode off. A cancelled submit, or a rejected one that stays on the page, SHALL NOT affect
+a later page load. When the browser blocks site data, the change SHALL still be saved and edit
+mode is off afterwards.
+
+#### Scenario: several changes in a row
+
+- **WHEN** edit mode is on and the user adds a bookmark, then edits a check, then deletes a short
+  link
+- **THEN** edit mode is on after each page load
+
+#### Scenario: ordinary reload
+
+- **WHEN** the user reloads the page after a change that kept edit mode on
+- **THEN** the page starts with edit mode off and its sections refresh
+
+#### Scenario: cancelled delete
+
+- **WHEN** the user declines a delete prompt in edit mode and then reloads the page
+- **THEN** the page starts with edit mode off
+
+#### Scenario: rejected save
+
+- **WHEN** a save in edit mode is rejected, the form stays open with its error, and the user then
+  reloads the page
+- **THEN** the page starts with edit mode off
+
+#### Scenario: change outside edit mode
+
+- **WHEN** the user acknowledges a new device while edit mode is off
+- **THEN** edit mode is off after the page load
+
+#### Scenario: site data blocked
+
+- **WHEN** the browser blocks site data and the user saves a form in edit mode
+- **THEN** the change is stored, the page loads with edit mode off, and search, refresh and
+  reordering work

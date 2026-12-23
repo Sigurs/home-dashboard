@@ -89,7 +89,7 @@ func TestSecurityHeaders(t *testing.T) {
 	if got := headers.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("X-Content-Type-Options = %q", got)
 	}
-	if got := headers.Get("Referrer-Policy"); got != "no-referrer" {
+	if got := headers.Get("Referrer-Policy"); got != "same-origin" {
 		t.Errorf("Referrer-Policy = %q", got)
 	}
 }
