@@ -259,7 +259,7 @@ SHALL run even when a check fails. Each check SHALL print `PASS` or `FAIL`
 with a short label, and any `FAIL` SHALL make the command exit non-zero.
 The checks are: (1) `/` returns 200 and contains the seeded short-link
 titles; (2) the fragment endpoints `tiles`, `checks`, `electricity`,
-`internet`, `wifi`, `health`, `devices` all return 200 and the
+`internet`, `wifi`, `health`, `devices`, `prs` all return 200 and the
 electricity fragment contains `c/kWh`; (3) a same-origin `POST /bookmarks`
 with the real form fields adds a bookmark, and the same POST with
 `Origin: http://evil.example` returns 403; (4) `/api/export` is valid JSON
@@ -307,3 +307,15 @@ SHALL scan it the same way as the other built images.
 - **WHEN** `./build.sh scan` runs
 - **THEN** the agent image is scanned, and a CRITICAL or HIGH finding without a
   documented exception fails the command
+
+### Requirement: Fake GitHub data in the local stack
+
+The `mockapi` service SHALL answer the GitHub requests of the dashboard with made-up pull requests that
+cover every status, a private repository, a bot author and a title containing HTML. It SHALL require an
+`Authorization: Bearer` header with any value. The dashboard's tests SHALL use the same data, and
+`config.compose.yaml` SHALL point `github.api_url` at the service with a dummy token.
+
+#### Scenario: local stack without a token
+
+- **WHEN** `./build.sh up` runs without `GITHUB_TOKEN` and the dashboard has polled once
+- **THEN** the pull request panel shows the made-up entries and nothing is sent to GitHub
