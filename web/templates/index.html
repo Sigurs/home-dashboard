@@ -173,6 +173,13 @@
 			<section class="nc-panel todos" aria-label="Todos">
 				{{template "todos" .}}
 			</section>
+
+			<section class="nc-panel prs" aria-label="Pull requests">
+				<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Pull requests</h2>
+				<div class="prs-body" data-refresh="30" data-fragment="prs">
+					{{template "prs" .}}
+				</div>
+			</section>
 		</div>
 
 		<section class="nc-panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">

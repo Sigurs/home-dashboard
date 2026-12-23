@@ -28,6 +28,12 @@ snmp:
   auth_protocol: "sha256"    # sha256 | sha (if one of the hosts lacks SHA-256)
   auth_passphrase: "${SNMP_AUTH_PASSPHRASE}"
   priv_passphrase: "${SNMP_PRIV_PASSPHRASE}"
+# Optional: the pull request panel. The token is a fine-grained one that can
+# only read; the README says how to create it.
+github:
+  token: "${GITHUB_TOKEN}"
+  accounts: ["your-github-name"]
+  poll_interval: "2m"
 checks:
   # Add "private: true" to an entry to blur its name until clicked, and
   # "snmp_enabled: true, snmp_host: nas.lan" to show its host's metrics.

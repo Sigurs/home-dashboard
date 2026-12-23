@@ -285,6 +285,20 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 	.todo .row-actions { margin-left: 0; }
 }
 
+/* --- pull requests ---------------------------------------------------------- */
+
+/* The rest of a long list scrolls below the title. The side padding keeps
+   the rows' hover fill and the focus outlines inside the scrolling box. */
+.prs-body { max-height: 24rem; margin: 0 -0.5rem; padding: 0.15rem 0.5rem; overflow: auto; }
+.prs-body p { margin: 0 0 0.4rem; }
+/* The title goes on a line of its own below the repository. */
+.pr { flex-wrap: wrap; row-gap: 0; font-size: 0.875rem; }
+.pr-repo { display: flex; align-items: center; gap: 0.4rem; flex: 1; min-width: 0; color: var(--nc-fg-dim); overflow-wrap: anywhere; }
+.pr-title { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+.pr-meta { font-size: 0.8125rem; color: var(--nc-fg-dim); text-align: right; }
+/* The box would clip the note above its edge: keep it at the bottom instead. */
+.prs-body > .stale-note { position: sticky; top: auto; bottom: 0; width: fit-content; margin: 0; }
+
 /* --- status checks ---------------------------------------------------------- */
 
 .check-group { margin-top: 0.75rem; }

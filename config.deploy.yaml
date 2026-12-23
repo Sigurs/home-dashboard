@@ -41,6 +41,12 @@ snmp:
   auth_protocol: "sha256"    # sha256 | sha (if one of the hosts lacks SHA-256)
   auth_passphrase: "${SNMP_AUTH_PASSPHRASE}"
   priv_passphrase: "${SNMP_PRIV_PASSPHRASE}"
+# Optional: the pull request panel. The token is a fine-grained one that can
+# only read; the README says how to create it.
+github:
+  token: "${GITHUB_TOKEN}"
+  accounts: ["Sigurs", "SigursAgent"]
+  poll_interval: "2m"
 # A self-check that always works, so the checks panel is exercised.
 # Add your own LAN checks here, e.g.:
 #   - {name: "NAS web", type: http, target: "https://nas.lan", group: "servers"}

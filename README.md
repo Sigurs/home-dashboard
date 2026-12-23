@@ -1,7 +1,7 @@
 # home-dashboard
 
 A single-page home dashboard: short links, bookmarks, status checks,
-electricity prices and MikroTik router panels. See `PLAN.md` for the full
+electricity prices, open GitHub pull requests and MikroTik router panels. See `PLAN.md` for the full
 plan. Everything runs in containers through `build.sh` — no Go toolchain or
 other dependency is ever installed on the host.
 
@@ -44,7 +44,8 @@ no third-party requests).
    For [host metrics](#host-metrics-over-snmp), also set `SNMP_USERNAME`,
    `SNMP_AUTH_PASSPHRASE` and `SNMP_PRIV_PASSPHRASE`, and add
    `-e SNMP_USERNAME -e SNMP_AUTH_PASSPHRASE -e SNMP_PRIV_PASSPHRASE` to the
-   command in step 4.
+   command in step 4. For the [pull request panel](#github-pull-requests), set
+   `GITHUB_TOKEN` and add `-e GITHUB_TOKEN`.
 
 3. Build the image: `./build.sh image` (tags it
    `home-dashboard:$(cat VERSION)`).
@@ -75,8 +76,8 @@ can never touch its containers), its own data volume and image tag — and it
 binds the same host port 8080, so run one stack at a time.
 
 Secrets live in the gitignored `.env.local` (`MIKROTIK_URL`,
-`MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL` and the
-three `SNMP_*` variables);
+`MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, optionally `SEARXNG_URL`, the
+three `SNMP_*` variables and `GITHUB_TOKEN`);
 source it yourself, then:
 
 ```
@@ -124,6 +125,10 @@ is absent. `${VAR}` references are expanded from the environment at startup
 | `snmp.auth_protocol` | `sha256` | `sha256` or `sha`; every host must use the same one. |
 | `snmp.auth_passphrase` | empty | e.g. `"${SNMP_AUTH_PASSPHRASE}"`, at least 8 characters. |
 | `snmp.priv_passphrase` | empty | e.g. `"${SNMP_PRIV_PASSPHRASE}"`, at least 8 characters. |
+| `github.token` | empty (panel not configured) | `"${GITHUB_TOKEN}"`, a read-only token. See [GitHub pull requests](#github-pull-requests). |
+| `github.accounts` | empty (panel not configured) | Up to 10 user or organization names, e.g. `["Sigurs", "SigursAgent"]`. |
+| `github.api_url` | `https://api.github.com` | For the local test stack only. The token is sent to this address, so do not change it for real use. |
+| `github.poll_interval` | `2m` | Time between updates, greater than 0. Below 2 minutes, many open pull requests can use up GitHub's hourly limit. |
 | `checks` | — | Status-check targets (list, see below). |
 
 Each `checks` entry:
@@ -310,6 +315,57 @@ A "—" instead of CPU shortly after the agent starts is normal: it needs about 
 minute of history. Leave net-snmp's `realStorageUnits` option off, because it
 gives wrong sizes for large disks. The percentages count space reserved for
 root as free, so they can be a little lower than `df` shows.
+
+## GitHub pull requests
+
+The panel lists the open pull requests in the repositories of the accounts in
+`github.accounts`, plus those the accounts opened elsewhere. Those that are ready
+to merge come first. It is read-only: each entry links to GitHub, where you merge.
+
+### Create the token
+
+1. Log in to GitHub as the owner of the repositories (`Sigurs`) and open this
+   link, which fills in the form for a fine-grained token:
+
+   <https://github.com/settings/personal-access-tokens/new?name=home-dashboard&target_name=Sigurs&expires_in=90&pull_requests=read&actions=read&statuses=read>
+
+2. Before you generate it, check the form:
+   - **Resource owner:** `Sigurs`
+   - **Repository access:** All repositories
+   - **Permissions:** Pull requests, Actions and Commit statuses, each
+     **Read-only**. GitHub adds Metadata itself. Nothing else is needed.
+3. Put it into `.env.local` as `GITHUB_TOKEN=…` and start the dashboard again.
+
+When the token expires, the panel says "GitHub rejected the token". Open the token
+in GitHub's settings, choose **Regenerate token**, replace the value in
+`.env.local` and start the dashboard again.
+
+### What the status means
+
+Each entry starts with an icon; hover over it for the status and the reason.
+
+| Status | Meaning |
+| --- | --- |
+| ready (tick) | GitHub allows the merge and all checks passed, or there are none; the hover text says which. |
+| blocked (triangle) | A rule of the repository prevents the merge, such as a missing review or an outdated branch. |
+| checks failing (cross) | At least one check failed. |
+| checks running (clock) | At least one check has not finished. |
+| conflicts (two arrowheads) | It conflicts with the target branch. |
+| changes requested (speech bubble) | A reviewer asked for changes. |
+| status unknown (hollow square) | The dashboard cannot confirm that it is ready. |
+| draft (dashed square) | The author marked it as a draft. |
+
+### Good to know
+
+- **Private repositories:** their name and title are blurred until you click them.
+  This only guards against glances: the page has no login, so everyone who can open
+  it can also read them in its source.
+- **What the token cannot see:** it covers the private repositories of one owner.
+  Private repositories of the other accounts are missing from the list, without a
+  note. Public ones are always included.
+- **Checks by other apps** than GitHub Actions cannot be read directly. If such a
+  check has not passed, the pull request is shown as "status unknown".
+- At most 50 pull requests are shown; the panel says when there are more.
 
 ## License
 

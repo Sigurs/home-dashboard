@@ -20,6 +20,7 @@ import (
 
 	"github.com/sigurs/home-dashboard/internal/checks"
 	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/github"
 	"github.com/sigurs/home-dashboard/internal/mikrotik"
 	"github.com/sigurs/home-dashboard/internal/mikrotik/fixtures"
 	"github.com/sigurs/home-dashboard/internal/store"
@@ -76,7 +77,7 @@ func TestMain(m *testing.M) {
 	}}
 	testPoller = mikrotik.NewPoller(testPool, mikrotikCfg)
 	testPoller.PollOnce(context.Background())
-	Register(testMux, testPool, &config.Config{}, testPoller)
+	Register(testMux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}))
 	// Wire the todos and checks routes too, the way cmd/dashboard/main.go
 	// does, so the index tests and the cross-origin path list see the full
 	// mux. The checks reload channel goes nowhere: no reconciler runs in
@@ -1070,7 +1071,7 @@ func TestVendoredSortableServed(t *testing.T) {
 	// app's own origin under /static/vendor/ — check through a mux wired
 	// like main.go wires it (web.NewMux provides /static/).
 	mux := embedweb.NewMux(nopPinger{})
-	Register(mux, testPool, &config.Config{}, testPoller)
+	Register(mux, testPool, &config.Config{}, testPoller, github.NewPoller(config.GitHub{}))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/vendor/sortable/sortable.min.js", nil))
 	if rec.Code != http.StatusOK {
@@ -1291,7 +1292,7 @@ func TestIndexRendersWebSearchURL(t *testing.T) {
 
 	getIndex := func(cfg *config.Config) string {
 		mux := http.NewServeMux()
-		Register(mux, testPool, cfg, nil) // no poller: the router panels render the no-data state
+		Register(mux, testPool, cfg, nil, github.NewPoller(config.GitHub{})) // no poller: the router panels render the no-data state
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 		if rec.Code != http.StatusOK {
@@ -1338,7 +1339,7 @@ func TestIndexRendersChecksPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	Register(mux, testPool, &config.Config{}, nil) // no poller: the router panels render the no-data state
+	Register(mux, testPool, &config.Config{}, nil, github.NewPoller(config.GitHub{})) // no poller: the router panels render the no-data state
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {

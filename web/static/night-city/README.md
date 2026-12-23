@@ -1,4 +1,4 @@
-# night-city 1.0.1
+# night-city 1.1.0
 
 A small dark theme shared by personal tools: Tokyo Night colours, flat
 see-through panels with thin square lines, and a pixel-art street at night. Plain

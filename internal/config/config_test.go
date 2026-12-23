@@ -274,6 +274,7 @@ func TestLoadMissingFile(t *testing.T) {
 func TestExampleConfig(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://example/db")
 	t.Setenv("MIKROTIK_PASSWORD", "dummy")
+	t.Setenv("GITHUB_TOKEN", "")
 
 	cfg, err := Load("../../config.example.yaml")
 	if err != nil {
@@ -289,5 +290,9 @@ func TestExampleConfig(t *testing.T) {
 	// §6 default of 30s.
 	if cfg.Checks[2].Interval != "60s" || cfg.Checks[0].Interval != "30s" {
 		t.Errorf("check intervals = %q, %q", cfg.Checks[0].Interval, cfg.Checks[2].Interval)
+	}
+	if len(cfg.GitHub.Accounts) == 0 || cfg.GitHub.Configured() {
+		t.Errorf("github: %d accounts, configured %v; want accounts and no token",
+			len(cfg.GitHub.Accounts), cfg.GitHub.Configured())
 	}
 }
