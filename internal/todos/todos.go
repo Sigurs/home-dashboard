@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
 
@@ -187,9 +188,17 @@ type Panel struct {
 }
 
 // PanelData loads the todos and splits them into the active and completed
-// lists, each with its urgency class, against the current date.
-func PanelData(ctx context.Context, pool *pgxpool.Pool) (Panel, error) {
-	return panelData(ctx, pool, time.Now())
+// lists, each with its urgency class, against the current date in the
+// configured timezone. A bad timezone only costs the right date, not the list:
+// the server's own date is used then.
+func PanelData(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config) (Panel, error) {
+	now := time.Now()
+	if loc, err := time.LoadLocation(cfg.Timezone); err != nil {
+		slog.Error("todos timezone", "timezone", cfg.Timezone, "err", err)
+	} else {
+		now = now.In(loc)
+	}
+	return panelData(ctx, pool, now)
 }
 
 // panelData is PanelData with an injectable clock so the urgency
@@ -199,7 +208,7 @@ func panelData(ctx context.Context, pool *pgxpool.Pool, now time.Time) (Panel, e
 	if err != nil {
 		return Panel{}, err
 	}
-	// The server's calendar day at UTC midnight, matching how the stored
+	// The calendar day of now at UTC midnight, matching how the stored
 	// date values parse (time.Parse("2006-01-02") is UTC midnight).
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	soon := today.AddDate(0, 0, 4) // due ≤ today+3d is "yellow"
