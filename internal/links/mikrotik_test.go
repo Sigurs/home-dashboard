@@ -49,11 +49,13 @@ func TestIndexRendersRouterPanels(t *testing.T) {
 	}
 	// The wifi rows are sorted by name: "TV box" (T) before "aa:…" (a)
 	// before "laptop-alice" (l)? No — sorted: "TV box", "aa:bb:cc:dd:ee:03",
-	// "laptop-alice". Check the order of first appearances.
-	tv := strings.Index(body, "TV box")
-	mac := strings.Index(body, "aa:bb:cc:dd:ee:03")
-	laptop := strings.Index(body, "laptop-alice")
-	if !(tv < mac && mac < laptop) {
+	// "laptop-alice". Check the order of first appearances in the wifi panel;
+	// the new devices panel before it has the same names.
+	_, wifi, _ := strings.Cut(body, `<section class="nc-panel router-wifi"`)
+	tv := strings.Index(wifi, "TV box")
+	mac := strings.Index(wifi, "aa:bb:cc:dd:ee:03")
+	laptop := strings.Index(wifi, "laptop-alice")
+	if !(0 <= tv && tv < mac && mac < laptop) {
 		t.Errorf("wifi rows not sorted by name: TV box@%d mac@%d laptop@%d", tv, mac, laptop)
 	}
 	// The count is in the heading, not a tile (phase 7 owns tiles).

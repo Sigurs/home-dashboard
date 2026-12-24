@@ -1002,6 +1002,30 @@ func TestIndexTodosWrappedWithBookmarks(t *testing.T) {
 	}
 }
 
+// The .right-col wrapper stacks the right column of the two-column layout on
+// its own (app.css). The wifi panel stays outside it: it belongs below the
+// left column.
+func TestIndexRightColumnWrapper(t *testing.T) {
+	resetTables(t)
+	body := get(t, "/").Body.String()
+	pos := 0
+	for _, want := range []string{
+		`<div class="right-col">`,
+		`<section class="nc-panel status-checks"`,
+		`<section class="nc-panel electricity"`,
+		`<section class="nc-panel router-internet"`,
+		`<section class="nc-panel router-devices"`,
+		"</section>\n\t\t</div>",
+		`<section class="nc-panel router-wifi"`,
+	} {
+		i := strings.Index(body[pos:], want)
+		if i == -1 {
+			t.Fatalf("%q is missing or out of order", want)
+		}
+		pos += i + len(want)
+	}
+}
+
 func TestIndexTodosEmptyState(t *testing.T) {
 	// No todos: the empty-state line and no disclosure (it would disclose
 	// nothing). With the only todo done, the disclosure appears with its
