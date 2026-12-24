@@ -29,7 +29,7 @@ snmp:
   auth_passphrase: "${SNMP_AUTH_PASSPHRASE}"
   priv_passphrase: "${SNMP_PRIV_PASSPHRASE}"
 # Optional: the pull request panel. The token is a fine-grained one that can
-# only read; the README says how to create it.
+# only read; docs/guide.md says how to create it.
 github:
   token: "${GITHUB_TOKEN}"
   accounts: ["your-github-name"]
