@@ -38,11 +38,13 @@ const PublicIPFixture = "203.0.113.42/24"
 
 // Counter rates, so the traffic-rate maths has something to chew on: rx
 // 100 Mbit/s (12.5 MB/s) and tx 10 Mbit/s (1.25 MB/s), both linear in the
-// elapsed time since Handler().
+// elapsed time since Handler(). Both start above zero, so that an answer within
+// the first millisecond is not mistaken for a missing counter.
 const (
 	rxBytesPerMS = 12500
 	txBytesPerMS = 1250
 	rxBaseBytes  = 1_000_000_000
+	txBaseBytes  = 100_000_000
 )
 
 // Handler returns the fixture server: the MikroTik REST endpoints under
@@ -114,7 +116,7 @@ func interfaces(start time.Time) []map[string]string {
 		".id":     "*1",
 		"name":    "ether1",
 		"rx-byte": fmt.Sprintf("%d", rxBaseBytes+ms*rxBytesPerMS),
-		"tx-byte": fmt.Sprintf("%d", ms*txBytesPerMS),
+		"tx-byte": fmt.Sprintf("%d", txBaseBytes+ms*txBytesPerMS),
 	}}
 }
 
