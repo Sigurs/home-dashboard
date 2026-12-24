@@ -10,10 +10,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sigurs/home-dashboard/internal/config"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
 
@@ -351,5 +353,58 @@ func TestCrossOriginPOSTForbidden(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("POST %s cross-origin = %d, want 403", path, rec.Code)
 		}
+	}
+}
+
+// "Today" is the calendar day of the configured timezone, not of the process
+// (UTC in the container). At any moment at least one of these two zones is on
+// another date than the process, so the test does not depend on when it runs.
+// The Etc names have inverted signs: Etc/GMT-14 is UTC+14.
+func TestPanelDataTodayInConfiguredTimezone(t *testing.T) {
+	ctx := context.Background()
+	for _, zone := range []string{"Etc/GMT-14", "Etc/GMT+12"} {
+		t.Run(zone, func(t *testing.T) {
+			resetTodos(t)
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatalf("load %s: %v", zone, err)
+			}
+			now := time.Now().In(loc)
+			for offset, title := range []string{"today", "tomorrow"} {
+				due := now.AddDate(0, 0, offset).Format("2006-01-02")
+				if _, err := store.CreateTodo(ctx, testPool, title, "medium", due); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			p, err := PanelData(ctx, testPool, &config.Config{Timezone: zone})
+			if err != nil {
+				t.Fatalf("PanelData: %v", err)
+			}
+			if len(p.Active) != 2 {
+				t.Fatalf("got %d active todos, want 2", len(p.Active))
+			}
+			for i, want := range []string{"red", "yellow"} {
+				if got := p.Active[i]; got.Urgency != want {
+					t.Errorf("due %s: urgency = %q, want %q", got.Title, got.Urgency, want)
+				}
+			}
+		})
+	}
+}
+
+// A bad timezone must not hide the todos.
+func TestPanelDataBadTimezoneKeepsTodos(t *testing.T) {
+	resetTodos(t)
+	ctx := context.Background()
+	if _, err := store.CreateTodo(ctx, testPool, "still here", "medium", ""); err != nil {
+		t.Fatal(err)
+	}
+	p, err := PanelData(ctx, testPool, &config.Config{Timezone: "No/Such_Zone"})
+	if err != nil {
+		t.Fatalf("PanelData: %v", err)
+	}
+	if len(p.Active) != 1 {
+		t.Errorf("got %d active todos, want 1", len(p.Active))
 	}
 }

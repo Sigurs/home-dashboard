@@ -227,7 +227,7 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 
 	// The todos panel degrades the same way: a failed query is logged and
 	// the panel renders its empty state, never failing the page.
-	todoPanel, err := todos.PanelData(r.Context(), s.pool)
+	todoPanel, err := todos.PanelData(r.Context(), s.pool, s.cfg)
 	if err != nil {
 		slog.Error("todos panel", "err", err)
 		todoPanel = todos.Panel{}
