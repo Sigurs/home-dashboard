@@ -17,6 +17,9 @@ main,
 	min-width: 0;
 }
 
+/* A box only from 801 to 1100 px; otherwise its panels are items of the grid. */
+.right-col { display: contents; }
+
 .nc-topbar,
 body > .nc-alert { margin-bottom: var(--nc-gap); }
 
@@ -64,12 +67,20 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-template-areas:
 			"tiles tiles"
-			"left checks"
-			"left electricity"
-			"wifi internet"
-			"wifi devices";
-		grid-template-rows: repeat(4, auto) 1fr;
+			"left right"
+			"wifi right";
+		/* The last row takes the extra height of the right column, so no gap
+		   opens above the wifi panel. */
+		grid-template-rows: auto auto 1fr;
 	}
+	.right-col {
+		grid-area: right;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--nc-gap);
+		align-content: start;
+	}
+	.right-col > * { grid-area: auto; }
 	.nc-stat { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
 	.nc-stat-value { font-size: 0.9375rem; }
 }
@@ -85,6 +96,7 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 
 @media (max-width: 800px) {
 	.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.router-devices { order: 1; } /* below wifi clients */
 	.nc-stat { padding: 0.6rem 0.5rem; column-gap: 0.4rem; }
 	.nc-stat-value { font-size: 0.9375rem; letter-spacing: -0.02em; }
 	nav { flex: 1; min-width: 0; }

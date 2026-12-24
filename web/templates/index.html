@@ -182,28 +182,34 @@
 			</section>
 		</div>
 
-		<section class="nc-panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
-			{{template "checks" .}}
-		</section>
+		{{/* The right column of the two-column layout; in the others its
+		     panels are placed one by one (app.css .right-col). */}}
+		<div class="right-col">
+			<section class="nc-panel status-checks" data-refresh="30" data-fragment="checks" aria-label="Status checks">
+				{{template "checks" .}}
+			</section>
 
-		<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity cost">
-			{{template "electricity" .}}
-		</section>
+			<section class="nc-panel electricity" data-refresh="60" data-fragment="electricity" aria-label="Electricity cost">
+				{{template "electricity" .}}
+			</section>
 
-		{{/* The three router panels (PLAN.md §6). The poller degrades
-		     instead of failing the page: a nil panel means the panel's
-		     database query failed (logged server-side); Unreachable means
-		     the last poll failed and the error is remembered in memory. */}}
-		<section class="nc-panel router-internet" data-refresh="10" data-fragment="internet" aria-label="Internet">
-			{{template "internet" .}}
-		</section>
+			{{/* The three router panels (PLAN.md §6). The poller degrades
+			     instead of failing the page: a nil panel means the panel's
+			     database query failed (logged server-side); Unreachable means
+			     the last poll failed and the error is remembered in memory.
+			     Wifi clients is outside the wrapper: with two columns it goes
+			     below the left one. */}}
+			<section class="nc-panel router-internet" data-refresh="10" data-fragment="internet" aria-label="Internet">
+				{{template "internet" .}}
+			</section>
+
+			<section class="nc-panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">
+				{{template "devices" .}}
+			</section>
+		</div>
 
 		<section class="nc-panel router-wifi" data-refresh="30" data-fragment="wifi" aria-label="Wifi clients">
 			{{template "wifi" .}}
-		</section>
-
-		<section class="nc-panel router-devices" data-refresh="60" data-fragment="devices" aria-label="New devices">
-			{{template "devices" .}}
 		</section>
 	</main>
 

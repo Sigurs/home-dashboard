@@ -1514,6 +1514,20 @@ site, 160-290 ms against 21 ms for the page.
 - **Checked in Chromium** in a container, against a temporary stack, including a
   working SVG without a size: it keeps its image.
 
+### Post-plan: no gap above wifi clients in two columns (owner request, OpenSpec change `fix-two-column-gap`)
+
+2026-12-24. Owner: *"When the screen is vertical, there is empty space between
+Pull Requests and Wifi Clients sections"* (the two-column layout).
+
+- **Cause:** wifi clients shared a grid row with Internet, so it waited for the
+  end of checks and electricity. With a longer left column those two were
+  stretched instead.
+- **`.right-col` wraps the right column's panels.** It is a box only from 801 to
+  1100 px and `display: contents` otherwise, so the other layouts are unchanged.
+- **Source order:** new devices now comes before wifi clients for the keyboard
+  and screen readers. On phones `order` keeps the old visual order.
+- **Checked in Chromium** in a container, against a temporary stack.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
