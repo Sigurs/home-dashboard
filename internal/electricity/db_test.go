@@ -313,6 +313,57 @@ func TestPanelDataWithPrices(t *testing.T) {
 	}
 }
 
+// "Today" is the calendar day of the configured timezone, not of the process
+// (UTC in the container). At any moment at least one of these two zones is on
+// another date than the process, so the test does not depend on when it runs.
+// The Etc names have inverted signs: Etc/GMT-14 is UTC+14.
+func TestPanelDataTodayInConfiguredTimezone(t *testing.T) {
+	requireDB(t)
+	ctx := context.Background()
+	for _, zone := range []string{"Etc/GMT-14", "Etc/GMT+12"} {
+		t.Run(zone, func(t *testing.T) {
+			truncatePrices(t)
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatalf("load %s: %v", zone, err)
+			}
+			now := time.Now().In(loc)
+			today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+
+			// Yesterday 10, today 20 and tomorrow 30 c/kWh.
+			var prices []store.Price
+			for i := -96; i < 192; i++ {
+				eurMWh := 200.0
+				if i < 0 {
+					eurMWh = 100
+				} else if i >= 96 {
+					eurMWh = 300
+				}
+				prices = append(prices, store.Price{
+					StartsAt:    today.Add(time.Duration(i) * 15 * time.Minute),
+					PriceEURMWh: eurMWh,
+				})
+			}
+			if err := store.UpsertPrices(ctx, testPool, prices); err != nil {
+				t.Fatalf("upsert: %v", err)
+			}
+
+			cfg := testElectricityCfg()
+			cfg.Timezone = zone
+			p, err := PanelData(ctx, testPool, cfg)
+			if err != nil {
+				t.Fatalf("PanelData: %v", err)
+			}
+			if p.TodayMin != "20.00" || p.TodayAvg != "20.00" || p.TodayMax != "20.00" {
+				t.Errorf("today's min/avg/max = %s/%s/%s, want 20.00 for all", p.TodayMin, p.TodayAvg, p.TodayMax)
+			}
+			if p.Current == nil || p.Current.Text != "20.00" {
+				t.Errorf("Current = %+v, want 20.00", p.Current)
+			}
+		})
+	}
+}
+
 func TestPanelDataStale(t *testing.T) {
 	requireDB(t)
 	truncatePrices(t)

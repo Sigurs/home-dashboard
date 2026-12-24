@@ -55,7 +55,7 @@ func PanelData(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config) (*Pa
 	if err != nil {
 		return nil, fmt.Errorf("electricity: timezone %q: %w", cfg.Timezone, err)
 	}
-	now := time.Now()
+	now := time.Now().In(loc) // the date below must be the display timezone's
 	// today/chartEnd are local midnights; AddDate steps whole calendar days,
 	// so it lands on local midnight even across a daylight-saving boundary.
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
