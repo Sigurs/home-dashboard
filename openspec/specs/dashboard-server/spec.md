@@ -28,9 +28,7 @@ phase-1 static 200 is replaced by the database-ping gate from PLAN.md §6.)
 The server SHALL serve `GET /` and return an HTML page with HTTP 200, rendered
 from the embedded template with the data from the database: the short-link top
 bar (with search box, edit-mode toggle, an add control in edit mode only and
-an about link — the ⓘ icon at the right end pointing at `/about`), the summary
-tiles row
-(electricity price, WAN rates, checks up/total, wifi and new-device counts),
+an about link — the ⓘ icon at the right end pointing at `/about`),
 the bookmark groups with their bookmarks, the todos panel rendered directly
 under the bookmark groups in the left column (one row per todo: title,
 optional due date with fixed urgency colour coding, priority badge and done
@@ -123,6 +121,11 @@ too.
 - **THEN** creating, editing and deleting entries is possible through HTML
   forms alone, with no JavaScript required
 
+#### Scenario: no summary tiles
+
+- **WHEN** the index page is rendered
+- **THEN** the panels directly follow the top bar, without a row of summary tiles
+
 ### Requirement: Tokyo Night theme
 
 The index and about pages SHALL be styled with the shared theme, which defines
@@ -210,33 +213,9 @@ it carries no `Sec-Fetch-Site` header.
 - **WHEN** the user follows a link from the dashboard to another site
 - **THEN** the request to that site carries no `Referer` header
 
-### Requirement: Summary tiles row
-
-The index page SHALL render a summary tiles row above the panels (§7), each with
-a pixel icon: the current electricity price with its class label, ↓/↑ the current
-WAN rx/tx rates in Mbit/s, the status checks up/total count plus the first
-down check's name when any check is down, and the wifi client count plus
-the new-devices count. The tiles SHALL be built server-side from the same
-panel data the page renders (no re-query of the router) and SHALL degrade
-individually: an unavailable or unreachable source renders "—" with a short
-hint instead of failing the tile or the page.
-
-#### Scenario: tiles render with data
-
-- **WHEN** the index page is rendered with electricity prices, router rates
-  and check results available
-- **THEN** the body contains the tiles row with the price in c/kWh, the WAN
-  rates in Mbit/s and the checks up/total count
-
-#### Scenario: a source is unavailable
-
-- **WHEN** the router is unreachable or a panel's data is unavailable
-- **THEN** the affected tile(s) render "—" with a hint and the page still
-  returns 200
-
 ### Requirement: Live fragment refresh
 
-Every live section (the tiles row, status checks, electricity, internet,
+Every live section (status checks, electricity, internet,
 wifi, new devices and pull requests — the recorded fragment set) SHALL be rendered
 both inline on the index page and as a standalone HTML fragment at
 `GET /fragment/<name>`, rendered from the same named template partial. Each
@@ -260,7 +239,7 @@ only.
 #### Scenario: unknown fragment name
 
 - **WHEN** a client requests `GET /fragment/<anything-else>`, including the
-  removed `health`
+  removed `health` and `tiles`
 - **THEN** the response status is 404
 
 #### Scenario: live elements advertise their refresh interval
@@ -406,3 +385,18 @@ order SHALL be Internet, wifi clients, new devices.
 
 - **WHEN** the index page is shown 400 px wide
 - **THEN** Internet, wifi clients and new devices are stacked in that order
+
+### Requirement: Panels in the first row are not clipped
+
+The title, the "last updated" text, the edit controls and the focus outlines of a panel directly
+below the top bar SHALL be fully visible while the page is not scrolled.
+
+#### Scenario: outdated panel in the first row
+
+- **WHEN** the status checks panel is marked as outdated in a window 390, 1000, 1101 or 1440 px wide
+- **THEN** its title, with the count, and its "last updated" text are fully visible and do not overlap
+
+#### Scenario: edit controls in the first row
+
+- **WHEN** edit mode is on and a control of the first bookmark group has keyboard focus
+- **THEN** the control and its outline are fully visible

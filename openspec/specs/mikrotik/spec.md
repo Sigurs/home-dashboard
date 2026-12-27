@@ -114,7 +114,7 @@ signal, rate, uptime and band columns SHALL be filled from the fields the
 configured `wifi_source` provides (per the field reference; a source without
 a field renders "—"). The dynamic lease's assigned address SHALL come from
 `address` with an `active-address` fallback. The panel SHALL show a count of
-the clients (in the section heading; the summary tile is phase 7).
+the clients in the section heading.
 
 #### Scenario: names resolve comment over host-name over MAC
 

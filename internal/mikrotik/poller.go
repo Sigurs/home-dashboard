@@ -40,7 +40,6 @@ type Poller struct {
 	cli  *Client // nil when NewClient failed (e.g. an unreadable ca_file)
 
 	mu       sync.Mutex
-	lastPoll time.Time
 	lastErr  string
 	rx       float64 // latest good rate, bit/s (kept across a counter reset)
 	tx       float64
@@ -147,7 +146,6 @@ func (p *Poller) PollOnce(ctx context.Context) {
 	var sample *wanSample
 	p.mu.Lock()
 	p.lastErr = ""
-	p.lastPoll = now
 	p.publicIP = publicIP
 	p.source = mk.WiFiSource
 	p.clients = joinWiFiClients(regs, leases)
@@ -231,7 +229,6 @@ func (p *Poller) logFail(ctx context.Context, err error) {
 
 // snapshot is the copy of the poller state PanelData renders.
 type snapshot struct {
-	lastPoll time.Time
 	lastErr  string
 	rx, tx   float64
 	hasRate  bool
@@ -245,8 +242,8 @@ func (p *Poller) Snapshot() snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return snapshot{
-		lastPoll: p.lastPoll, lastErr: p.lastErr,
-		rx: p.rx, tx: p.tx, hasRate: p.hasRate,
+		lastErr: p.lastErr,
+		rx:      p.rx, tx: p.tx, hasRate: p.hasRate,
 		clients: p.clients, publicIP: p.publicIP, source: p.source,
 	}
 }

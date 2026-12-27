@@ -23,12 +23,6 @@ main,
 .nc-topbar,
 body > .nc-alert { margin-bottom: var(--nc-gap); }
 
-.tiles {
-	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: var(--nc-gap);
-}
-
 @media (min-width: 801px) {
 	.dashboard-page {
 		display: flex;
@@ -41,19 +35,22 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 		flex: 1;
 		min-height: 0;
 		overflow: auto;
+		/* It clips what sticks out above the first row, such as titles and edit
+		   controls: extend it into the gap above. The padding makes up for the
+		   margin, so nothing moves. */
+		margin-top: -0.6rem;
+		padding-top: 0.6rem;
 		align-content: start;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		grid-template-areas:
-			"tiles tiles tiles"
 			"left checks electricity"
 			"left wifi internet"
 			"left wifi devices";
 		/* The last row takes all spare height: opening a list or a long left
 		   column must not resize the panels above it. */
-		grid-template-rows: repeat(3, auto) 1fr;
+		grid-template-rows: repeat(2, auto) 1fr;
 	}
 
-	.tiles { grid-area: tiles; }
 	.left-col { grid-area: left; align-self: start; }
 	.status-checks { grid-area: checks; }
 	.electricity { grid-area: electricity; }
@@ -66,12 +63,11 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 	.dashboard-page main {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-template-areas:
-			"tiles tiles"
 			"left right"
 			"wifi right";
 		/* The last row takes the extra height of the right column, so no gap
 		   opens above the wifi panel. */
-		grid-template-rows: auto auto 1fr;
+		grid-template-rows: auto 1fr;
 	}
 	.right-col {
 		grid-area: right;
@@ -81,24 +77,18 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 		align-content: start;
 	}
 	.right-col > * { grid-area: auto; }
-	.nc-stat { padding: 0.6rem 0.75rem; column-gap: 0.6rem; }
-	.nc-stat-value { font-size: 0.9375rem; }
 }
 
 /* Shorter windows: tighter spacing, so that more fits without scrolling. */
 @media (min-width: 801px) and (max-height: 820px) {
 	:root { --nc-gap: 0.6rem; }
 	.nc-row { min-height: 1.75rem; }
-	.nc-stat { padding-block: 0.35rem; }
-	.nc-panel:not(.nc-stat) { padding-bottom: 0.6rem; }
+	.nc-panel { padding-bottom: 0.6rem; }
 	.chart { min-height: 3.5rem; }
 }
 
 @media (max-width: 800px) {
-	.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.router-devices { order: 1; } /* below wifi clients */
-	.nc-stat { padding: 0.6rem 0.5rem; column-gap: 0.4rem; }
-	.nc-stat-value { font-size: 0.9375rem; letter-spacing: -0.02em; }
 	nav { flex: 1; min-width: 0; }
 	.topbar-right { width: 100%; }
 	#search { flex: 1; width: auto; min-width: 0; }
@@ -128,12 +118,8 @@ body:not(.editing) .is-stale > :not(.stale-note) { filter: grayscale(1); }
 	color: var(--nc-yellow);
 	background: var(--nc-popover);
 }
-
-/* The main area scrolls and would clip the note above the tiles: extend it into
-   the gap above. The padding makes up for the margin, so nothing moves. */
-@media (min-width: 801px) {
-	.dashboard-page main:has(> .tiles.is-stale) { margin-top: -0.6rem; padding-top: 0.6rem; }
-}
+/* The title with its count leaves no room beside it in a narrow column. */
+.status-checks > .stale-note { top: auto; bottom: -0.6rem; }
 
 /* --- top bar --------------------------------------------------------------- */
 
@@ -149,7 +135,9 @@ nav,
 .chips { list-style: none; margin: 0; padding: 0; }
 nav,
 .topbar-right { flex-wrap: nowrap; gap: 0.25rem; }
-#search { width: 15rem; margin-right: 0.35rem; }
+/* One frame around the bar: what is in it has no line of its own. */
+.chip { border-color: transparent; }
+#search { width: 15rem; margin-right: 0.35rem; border-color: transparent; background: var(--nc-track); }
 
 /* Owner: a click anywhere on the pill follows its link. In edit mode the
    overlay lets clicks through to the handle and the edit controls. */
@@ -316,6 +304,7 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 
 /* --- status checks ---------------------------------------------------------- */
 
+.checks-down { color: var(--nc-red); }
 .check-group { margin-top: 0.75rem; }
 .check { flex-wrap: wrap; row-gap: 0; }
 /* Close to a line's height, so that edit mode does not move the rows. */
@@ -354,10 +343,6 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 .stale { color: var(--nc-yellow); }
 .expensive { color: var(--nc-red); }
 .negative { color: var(--nc-cyan); }
-
-/* A tile only colours what stands out. */
-.nc-stat.normal { color: var(--nc-fg); }
-.nc-stat.down .nc-stat-value { color: var(--nc-red); }
 
 /* A panel shorter than its row gives the spare height to its chart. */
 .electricity,
