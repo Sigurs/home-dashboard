@@ -4,7 +4,9 @@
      markup in index.html. The fragment refresh is paused while edit mode
      is on (app.js), so a swap cannot clobber an open form. */}}
 {{define "checks"}}
-<h2 class="nc-title"><span class="nc-icon nc-icon-pulse" aria-hidden="true"></span>Status checks</h2>
+<h2 class="nc-title"><span class="nc-icon nc-icon-pulse" aria-hidden="true"></span>Status checks
+	{{if .ChecksTotal}}<span class="{{if lt .ChecksUp .ChecksTotal}}checks-down{{else}}nc-muted{{end}}">{{.ChecksUp}}/{{.ChecksTotal}} up</span>{{end}}
+</h2>
 {{range .Checks}}
 <div class="check-group">
 	{{if .Name}}<h3>{{.Name}}</h3>{{end}}

@@ -86,11 +86,6 @@
 	</header>
 
 	<main>
-		{{/* §7 summary tiles row (refresh 10 s). */}}
-		<section class="tiles" data-refresh="10" data-fragment="tiles" aria-label="Summary">
-			{{template "tiles" .}}
-		</section>
-
 		{{/* Owner revision: the bookmark area and the todos panel
 		     share this wrapper — it owns the `bookmarks` grid area and
 		     stacks its children with the grid's gap, so the todos panel

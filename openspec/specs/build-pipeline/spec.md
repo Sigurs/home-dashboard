@@ -258,7 +258,7 @@ plain curl and grep (no new dependencies), and then run `down` — `down`
 SHALL run even when a check fails. Each check SHALL print `PASS` or `FAIL`
 with a short label, and any `FAIL` SHALL make the command exit non-zero.
 The checks are: (1) `/` returns 200 and contains the seeded short-link
-titles; (2) the fragment endpoints `tiles`, `checks`, `electricity`,
+titles; (2) the fragment endpoints `checks`, `electricity`,
 `internet`, `wifi`, `devices`, `prs` all return 200 and the
 electricity fragment contains `c/kWh`; (3) a same-origin `POST /bookmarks`
 with the real form fields adds a bookmark, and the same POST with

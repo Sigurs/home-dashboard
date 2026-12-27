@@ -1528,6 +1528,24 @@ Pull Requests and Wifi Clients sections"* (the two-column layout).
   and screen readers. On phones `order` keeps the old visual order.
 - **Checked in Chromium** in a container, against a temporary stack.
 
+### Post-plan: summary tiles removed (owner request, OpenSpec change `remove-summary-tiles`)
+
+2026-12-27. Owner: *"I feel like the 4 quick info tiles are duplicate information
+on that page."*
+
+- **The tiles and `/fragment/tiles` are gone:** the panels show the same values.
+  The up/total count of the checks moved to the Status checks title, red when a
+  check is down. As before, an unknown check counts as up.
+- **`Panel.Polled` is gone** with the poller's `lastPoll`; only the tiles used them.
+- **The top bar has one frame:** its short links and search field lost their
+  outlines, in `app.css` only. The `night-city` theme is unchanged.
+- **`main` always extends 0.6rem into the gap above it** (above 800 px). It scrolls
+  and therefore clips, and panels are now its first row: their edit controls and
+  "last updated" notes stick out above it.
+- **The "last updated" note of Status checks is on the panel's bottom line:** with
+  the count the title leaves no room beside it in a narrow column.
+- **Checked in Chromium** in a container, against a temporary stack.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
@@ -1555,8 +1573,8 @@ Pull Requests and Wifi Clients sections"* (the two-column layout).
   leave the todos in place.
 - **Visual look (all phases).** The page was checked in headless Chromium and
   Firefox (`ui-refresh`), never in Safari or on a real phone. Run `./build.sh up` and open
-  http://localhost:8080: Tokyo Night theme, the §7 layout (tiles row,
-  bookmarks grid, checks + electricity, wifi beside internet and new
+  http://localhost:8080: Tokyo Night theme, the §7 layout (bookmarks
+  grid, checks + electricity, wifi beside internet and new
   devices), edit mode (✎), drag-to-reorder, the search box (`/` focuses
   it), icon fallbacks, the ⓘ about page, and the one-column collapse
   under 800 px. `./build.sh down` when done.

@@ -24,7 +24,6 @@ import (
 type Panel struct {
 	Unreachable bool
 	ErrText     string
-	Polled      bool // a poll has succeeded, so the client list is known
 
 	Internet   Internet
 	WiFi       WiFi
@@ -78,7 +77,7 @@ type NewDevice struct {
 // so the signature mirrors the other panels' (ctx, pool, …).
 func PanelData(ctx context.Context, pool *pgxpool.Pool, p *Poller) (*Panel, error) {
 	s := p.Snapshot()
-	panel := &Panel{Polled: !s.lastPoll.IsZero()}
+	panel := &Panel{}
 
 	if s.lastErr != "" {
 		panel.Unreachable = true

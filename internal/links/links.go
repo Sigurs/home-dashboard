@@ -41,7 +41,7 @@ var indexTmpl = template.Must(
 // /fragment/{name} handler renders exactly these named templates, and
 // anything else is a 404 — no arbitrary template lookup from the URL.
 var fragmentNames = map[string]bool{
-	"tiles": true, "checks": true, "electricity": true,
+	"checks": true, "electricity": true,
 	"internet": true, "wifi": true, "devices": true,
 	"prs": true,
 }
@@ -58,8 +58,9 @@ type pageData struct {
 	ShortLinks   []store.ShortLink
 	Groups       []groupData
 	Todos        todos.Panel
-	Tiles        []Tile
 	Checks       []checks.CheckGroup
+	ChecksUp     int
+	ChecksTotal  int
 	Electricity  *electricity.Panel
 	Mikrotik     *mikrotik.Panel
 	PRs          github.Panel
@@ -239,11 +240,12 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 		slog.Error("link icons", "err", err)
 	}
 
+	checksUp, checksTotal := countChecks(checkGroups)
 	data = pageData{Error: r.URL.Query().Get("error"), ShortLinks: links,
-		Checks: checkGroups, Electricity: elecPanel, Mikrotik: mikrotikPanel,
+		Checks: checkGroups, ChecksUp: checksUp, ChecksTotal: checksTotal,
+		Electricity: elecPanel, Mikrotik: mikrotikPanel,
 		PRs:          s.prs.PanelData(),
 		Todos:        todoPanel,
-		Tiles:        buildTiles(checkGroups, elecPanel, mikrotikPanel),
 		WebSearchURL: s.cfg.WebSearchURL,
 		Icons:        linkIcons}
 	for _, g := range groups {
@@ -256,6 +258,20 @@ func (s *server) pageData(r *http.Request) (pageData, error) {
 		data.Groups = append(data.Groups, gd)
 	}
 	return data, nil
+}
+
+// countChecks returns how many checks are up and how many there are. Every
+// check that is not down counts as up, an unknown one (a fresh start) included.
+func countChecks(groups []checks.CheckGroup) (up, total int) {
+	for _, g := range groups {
+		for _, c := range g.Checks {
+			total++
+			if c.Status != checks.StatusDown {
+				up++
+			}
+		}
+	}
+	return up, total
 }
 
 // --- form handlers ----------------------------------------------------------

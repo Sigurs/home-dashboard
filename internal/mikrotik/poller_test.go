@@ -170,21 +170,7 @@ func TestPollOnceRequestsOnlyDisplayedData(t *testing.T) {
 	t.Cleanup(srv.Close)
 	p := NewPoller(testPool, testCfg(srv.URL))
 
-	polled := func() bool {
-		t.Helper()
-		panel, err := PanelData(ctx, testPool, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return panel.Polled
-	}
-	if polled() {
-		t.Error("Polled is true before the first poll")
-	}
 	p.PollOnce(ctx)
-	if !polled() {
-		t.Error("Polled is false after a successful poll")
-	}
 
 	if len(paths) == 0 {
 		t.Fatal("the poll sent no requests")

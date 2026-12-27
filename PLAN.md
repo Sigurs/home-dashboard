@@ -216,7 +216,7 @@ Scheduling and display:
   - Keep the latest value in memory for the live display.
   - Write one 1-minute average per minute to `wan_samples`.
   - Show Mbit/s, plus a 24 h SVG area chart of rx and tx.
-- **Wifi clients.** Match registration entries to DHCP leases by MAC address. The display name is the lease `comment`, otherwise `host-name`, otherwise the MAC address. Sort by name. Show a count in the summary tile.
+- **Wifi clients.** Match registration entries to DHCP leases by MAC address. The display name is the lease `comment`, otherwise `host-name`, otherwise the MAC address. Sort by name. Show a count in the panel title.
 - **New devices.** On each poll, upsert every lease MAC into `devices`. A device counts as "new" if it's unacknowledged and was first seen within the last 7 days. `POST /api/devices/{mac}/ack` acknowledges it.
 - **Router unreachable.** The panels show "router unreachable" with the last error, and the rest of the page keeps working.
 - **README.** Document how to create the read-only user, and mark these commands as to be checked against the docs:
@@ -244,14 +244,11 @@ Scheduling and display:
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ [argocd] [notes] [chat]            [ / search…            ]    ✎   ⓘ     │ short links, search, edit mode, about
-├───────────────┬───────────────┬────────────────┬─────────────────────────┤
-│ ⚡ 4.21 c/kWh │ ↓ 84 Mbit/s   │ ● 11/12 up     │ 📶 17 wifi clients      │ summary tiles (refresh 10 s)
-│   cheap       │ ↑ 6 Mbit/s    │   nas-ssh down │   2 new devices         │
-├───────────────┴───────────────┴────────────────┴─────────────────────────┤
+├──────────────────────────────────────────────────────────────────────────┤
 │ Bookmarks: groups as columns (drag bookmarks and groups; responsive grid)│
 ├──────────────────────────────────────┬───────────────────────────────────┤
-│ Status checks (dot, name, latency,   │ Electricity cost (SVG bars),      │
-│ 24h uptime %, sparkline)             │ cheapest 1h: 03:00–04:00 2.1 c    │
+│ Status checks 11/12 up (dot, name,   │ Electricity cost (SVG bars),      │
+│ latency, 24h uptime %, sparkline)    │ cheapest 1h: 03:00–04:00 2.1 c    │
 ├──────────────────────────────────────┼───────────────────────────────────┤
 │ Wifi clients table                   │ Internet 24h (SVG area)           │
 │                                      ├───────────────────────────────────┤
@@ -378,6 +375,6 @@ Each row is one OpenSpec change (§0), named `phase-NN-<slug>`: `phase-01-scaffo
 | 4 | Status checks and panel | Tests against an `httptest` server (200, 500, slow), an expiring TLS certificate from `httptest.NewTLSServer`, a TCP listener, a fake SSH banner listener, a closed port |
 | 5 | Electricity: fetcher, store, panel and chart | Tests from §6, including the DST days |
 | 6 | MikroTik client, poller, mockapi, the four panels, new devices | Tests against mockapi fixtures: rate maths with a counter reset, lease join, new/acknowledge flow, unreachable router |
-| 7 | 24h charts (WAN, latency sparklines), summary tiles, fragment refresh | Tests that the chart SVG is well formed and handles empty data |
+| 7 | 24h charts (WAN, latency sparklines), fragment refresh | Tests that the chart SVG is well formed and handles empty data |
 | 8 | About page and license generation. README covering setup, the MikroTik user, the config reference, `build.sh` usage | `/about` lists every module in `go list -m all` that ends up in the binary, plus SortableJS |
 | 9 | Hardening and wrap-up | `./build.sh all` passes. Trivy finds no CRITICAL/HIGH issues; if it finds any, record CVE, package, installed and fixed versions in `NOTES.md` and don't use `.trivyignore` without a reason. `NOTES.md` written |
