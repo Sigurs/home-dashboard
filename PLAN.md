@@ -74,6 +74,7 @@ Out of scope for this run: login, Wake-on-LAN, notifications, per-client traffic
 | `go.yaml.in/yaml/v4` | v4.0.0 | Reads `config.yaml` |
 | `github.com/gosnmp/gosnmp` | v1.47.0 | SNMPv3 client for the host metrics, approved 2026-12-22. v1.47.0 or newer: older versions have GHSA-w96x-5v55-24xx (critical), which Trivy may not report |
 | SNMP test agent base | `alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e` | Test only (the `snmpd` image), approved 2026-12-22 |
+| Browser image base | the same `alpine:3.25` digest | Local only (`./build.sh visual`), with Alpine's `chromium-headless-shell`, `python3` and `font-dejavu`, approved 2026-12-27 |
 | SortableJS | 1.15.7 | Vendored into `web/static/vendor/sortable/` with its LICENSE. Drag-and-drop with touch support |
 
 All image digests, including the distroless pin (`sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`), are multi-arch OCI index digests of the same approved versions: their `linux/amd64` entries are the amd64 manifests pinned before, and they also resolve on arm64.
@@ -352,6 +353,7 @@ Startup validation must fail with a clear message on: an unknown check type, a d
 | `scan` | `trivy fs` on the project (read-only mount). Then, for each image, `podman save` it to the scratch directory and run `trivy image --input`, with no socket. Exit code 1 on CRITICAL/HIGH. Trivy's database cache goes in a named volume. |
 | `up` / `down` / `logs` | compose up -d --build / down / logs -f |
 | `smoke` | `up`, wait for `/healthz`, then run the smoke checks below with curl, then `down` |
+| `visual` | screenshots and layout checks of the page in headless Chromium, against its own temporary stack with mock data (OpenSpec change `visual-check`). Not part of `all` |
 | `all` | `lint test image scan smoke` |
 
 Use time limits: `timeout 600` around test and scan, and `timeout 120` for waiting on health.

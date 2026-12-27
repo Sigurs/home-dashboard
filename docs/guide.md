@@ -179,11 +179,12 @@ The log line `icon refresh` names the host and the reason of each failure.
 | `lint` | `gofmt -l` and `go vet` in the pinned golang container. |
 | `test` | `go test -race -count=1 ./...` via the compose test profile (starts the `db` service; the integration tests need it, everything else runs without a database). |
 | `image` | builds the `dashboard`, `mockapi` and `snmpd` (test agent) images; fails if one of the first two is 30 MB or larger. |
-| `scan` | Trivy (pinned by digest, container only): `trivy fs` on the project with a read-only mount and the database cache in a named volume, then `podman save` + `trivy image --input` for each built image — no container socket. Exits 1 on any CRITICAL/HIGH finding. |
+| `scan` | Trivy (pinned by digest, container only): `trivy fs` on the project with a read-only mount and the database cache in a named volume, then `podman save` + `trivy image --input` for each built image, and the browser image of `visual` if it exists — no container socket. Exits 1 on any CRITICAL/HIGH finding. |
 | `up` | `compose up -d --build` (the local test stack). |
 | `down` | `compose down`. |
 | `logs` | follow the compose logs. |
 | `smoke` | `up`, wait for `/healthz` (120 s budget), run the five PLAN.md §10 checks with curl against localhost, then `down` — even when a check fails. Each check prints PASS/FAIL. |
+| `visual` | screenshots of the page at 390, 1000, 1101 and 1440 px (normal, edit mode, an open form, outdated sections) and a few layout checks, with mock data in a temporary stack. Works while another stack runs. The images go to `tools/visual/out/`. Each check prints PASS, FAIL or KNOWN (a defect that has its own entry in `tools/visual/check.py`); exits 1 on a FAIL. The first run builds a browser image of about 850 MB. |
 | `all` | `lint test image scan smoke`, in order; stops at the first failure. |
 | `deploy` | the owner's local deployment (`compose.deploy.yaml` — real router + SearXNG, no mockapi). Source `.env.local` first; warns if the MikroTik variables are unset. |
 | `deploy-down` | stop the deployment stack. |

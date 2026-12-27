@@ -1,0 +1,8 @@
+# Headless Chromium for `./build.sh visual`; never deployed. Uses the Alpine
+# image the project already pins for the snmpd test agent.
+FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+# The upgrade picks up security fixes newer than the pinned base.
+RUN apk upgrade --no-cache && apk add --no-cache chromium-headless-shell font-dejavu python3
+ENV PYTHONDONTWRITEBYTECODE=1
+USER 65532
+ENTRYPOINT ["python3", "/visual/check.py"]

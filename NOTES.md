@@ -1546,6 +1546,21 @@ on that page."*
   the count the title leaves no room beside it in a narrow column.
 - **Checked in Chromium** in a container, against a temporary stack.
 
+### Post-plan: screenshots and layout checks (owner request, OpenSpec change `visual-check`)
+
+2026-12-27. Checking a UI change by eye took long, mostly waiting for the "last
+updated" notes and writing mock data again.
+
+- **`./build.sh visual`** starts its own compose project with `mockapi` and
+  `tools/visual/seed.sql`, takes 16 screenshots and runs the layout checks.
+- **The notes appear at once:** Chromium's virtual time moves the page's clock and
+  timers 200 s ahead while every fragment request is blocked. `app.js` is unchanged.
+- **Known defect:** at 1101 px the "Cheapest" table is wider than its panel. It is
+  listed in `KNOWN` in `check.py` and does not fail the run. The change that fixes it
+  must remove the entry, otherwise the run fails.
+- **Not in `all` or CI:** the main result is images for a person, and the browser
+  image is 850 MB. `scan` covers that image when it exists.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

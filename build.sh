@@ -19,6 +19,8 @@ TRIVY_IMAGE="docker.io/aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d
 # The smoke checks talk to the compose stack's published port only
 # (localhost). Exported so the `bash -c` polling loops can see it.
 export SMOKE_BASE=http://localhost:8080
+# The browser image of `visual`.
+VISUAL_IMAGE=home-dashboard-visual:local
 # The bookmark the smoke run adds (checks 3 and 4).
 SMOKE_BOOKMARK="Smoke test bookmark"
 
@@ -37,6 +39,8 @@ usage: ./build.sh <command>
   down   compose down
   logs   follow the compose logs
   smoke  up, wait for /healthz, run the five PLAN.md §10 checks, then down
+  visual  screenshots and layout checks of the page with mock data, in a
+         temporary stack; the images go to tools/visual/out
   all    lint test image scan smoke, in order
   deploy owner's local deployment (compose.deploy.yaml: real router +
          SearXNG — source .env.local first); up -d --build
@@ -276,10 +280,15 @@ cmd_scan() {
 	# $scratch now: a trap fires after cmd_scan returned, when the local
 	# variable is already gone.
 	local scratch image
+	local images=("home-dashboard:$version" "home-dashboard-mockapi:$version"
+		"home-dashboard-snmpd:$version")
+	# Only `visual` builds the browser image, so it may not exist (CI).
+	if "$CONTAINER" image inspect "$VISUAL_IMAGE" &>/dev/null; then
+		images+=("$VISUAL_IMAGE")
+	fi
 	scratch=$(mktemp -d)
 	trap "rm -rf '$scratch'" EXIT
-	for image in "home-dashboard:$version" "home-dashboard-mockapi:$version" \
-		"home-dashboard-snmpd:$version"; do
+	for image in "${images[@]}"; do
 		echo "scan: image $image"
 		"$CONTAINER" save -o "$scratch/${image%%:*}.tar" "$image"
 		timeout 600 "$CONTAINER" run --rm "${mounts[@]}" -v "$scratch:/scan:ro" \
@@ -322,6 +331,53 @@ cmd_smoke() {
 	echo "smoke: all checks passed"
 }
 
+# The temporary stack of `visual` has its own compose project and image tags, so
+# it never touches the local stack or the deployment.
+VISUAL_PROJECT=home-dashboard-visual
+
+visual_compose() {
+	"$COMPOSE" -p "$VISUAL_PROJECT" -f tools/visual/compose.yaml "$@"
+}
+
+visual_down() {
+	# The browser first: it would keep the network in use.
+	"$CONTAINER" rm -f -t 0 --ignore "$VISUAL_PROJECT-browser"
+	visual_compose down -v
+}
+
+cmd_visual() {
+	"$CONTAINER" build -q -t "$VISUAL_IMAGE" tools/visual
+	# One at a time: both images share the build stage, so the second one
+	# finds it in the cache instead of compiling again.
+	visual_compose --parallel 1 build
+
+	# Remove what a killed run left; the trap removes this run's stack on
+	# every exit path, Ctrl-C included.
+	visual_down &>/dev/null
+	trap visual_down EXIT
+	# podman exec exits normally on Ctrl-C, and bash would then just go on.
+	trap 'exit 130' INT
+	visual_compose up -d
+
+	# --foreground: otherwise Ctrl-C does not reach the command.
+	timeout --foreground 60 bash -c '
+		until "$0" exec "$1" /dashboard healthcheck; do
+			sleep 1
+		done' "$CONTAINER" "${VISUAL_PROJECT}_dashboard_1"
+	"$CONTAINER" exec -i "${VISUAL_PROJECT}_db_1" \
+		psql -q -U postgres -v ON_ERROR_STOP=1 <tools/visual/seed.sql >/dev/null
+
+	mkdir -p tools/visual/out
+	rm -f tools/visual/out/*.png
+	"$CONTAINER" run --rm --name "$VISUAL_PROJECT-browser" --timeout 120 \
+		--network "${VISUAL_PROJECT}_mock" --read-only --tmpfs /tmp \
+		--cap-drop=ALL --security-opt no-new-privileges \
+		--userns=keep-id --user "$(id -u):$(id -g)" \
+		-v "$PWD/tools/visual:/visual:ro" -v "$PWD/tools/visual/out:/out" \
+		"$VISUAL_IMAGE"
+	echo "visual: images in tools/visual/out"
+}
+
 cmd_all() {
 	# §10: every stage, in order; set -e stops at the first failure.
 	cmd_lint
@@ -342,6 +398,7 @@ case "$cmd" in
 	down) cmd_down ;;
 	logs) cmd_logs ;;
 	smoke) cmd_smoke ;;
+	visual) cmd_visual ;;
 	all) cmd_all ;;
 	deploy) cmd_deploy ;;
 	deploy-down) cmd_deploy_down ;;
