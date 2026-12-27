@@ -1561,6 +1561,47 @@ updated" notes and writing mock data again.
 - **Not in `all` or CI:** the main result is images for a person, and the browser
   image is 850 MB. `scan` covers that image when it exists.
 
+### Post-plan: three columns from 1280 px (owner request, OpenSpec change `narrow-column-layout`)
+
+2026-12-27.
+
+- **Two columns up to 1279 px, three from 1280 px.** Just above 1100 px three columns
+  broke todo titles inside words and made the "Cheapest" table wider than its panel.
+  1280 px is the first width at which even the longest table text stays in the panel.
+- **Edit mode hides the sparkline of the status checks**, at every width: check names
+  broke after a few letters beside the edit controls, on phones too.
+- **`KNOWN` is gone from `check.py`**, with the defect it listed: every defect now fails
+  `./build.sh visual`. It takes 20 screenshots, with 1279 and 1280 px in place of 1101 px.
+
+### Post-plan: refresh button for the pull requests (owner request, OpenSpec change `refresh-pull-requests`)
+
+2026-12-27.
+
+- **`POST /prs/refresh`** waits for the poll and answers 303 to `/`. The script then
+  updates only the panel; without JavaScript the page loads again.
+- **One poll at a time.** The timer and the button share one mutex, so a click during a
+  poll waits for that one.
+- **10 seconds between a poll and a manual one**, because the page has no login and
+  GitHub's hourly limit is shared by all tokens of the owner. The pause GitHub asks for
+  applies too.
+- **Accepted risk.** Somebody on the network who asks all the time can still use up the
+  hourly limit when many pull requests are open.
+- **The theme got `refresh`** (version 1.2.0). `app.js` line budget raised from 460 to
+  480; the file has 477 lines.
+
+### Post-plan: a version for every build (owner request, OpenSpec change `build-version`)
+
+2026-12-27.
+
+- **`YYYY.MM.DD-<short hash>-<run number>`**, for example `2026.12.28-0a1b2c3-57`: CI
+  computes it from the commit's UTC date, its hash and the workflow's run number. It is
+  on the about page and is the tag on GHCR, next to `latest`.
+- **The `VERSION` file is gone.** `build.sh`, the Dockerfile and `compose.yaml` take the
+  version from `VERSION` in the environment; without it everything is `dev`.
+- **Smoke check 5 requires the version** on `/about`, because the linker ignores a wrong
+  `-X` path silently.
+- **Tags of one day do not sort by build**, because the hash comes before the number.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

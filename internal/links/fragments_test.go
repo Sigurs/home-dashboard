@@ -2,12 +2,18 @@ package links
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/sigurs/home-dashboard/internal/checks"
+	"github.com/sigurs/home-dashboard/internal/config"
+	"github.com/sigurs/home-dashboard/internal/github"
 	"github.com/sigurs/home-dashboard/internal/store"
 )
 
@@ -177,5 +183,67 @@ func TestPullRequestPanelUnconfigured(t *testing.T) {
 		if body := get(t, path).Body.String(); !strings.Contains(body, "set github.accounts") {
 			t.Errorf("%s does not say that GitHub is not configured", path)
 		}
+	}
+}
+
+func TestRefreshPullRequests(t *testing.T) {
+	resetTables(t)
+	var searches atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		searches.Add(1)
+		io.WriteString(w, `{"data":{"s0":{"issueCount":0,"nodes":[]},"s1":{"issueCount":0,"nodes":[]}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	mux := http.NewServeMux()
+	prs := github.NewPoller(config.GitHub{Token: "dummy", Accounts: []string{"o"}, APIURL: srv.URL, PollInterval: "2m"})
+	Register(mux, testPool, &config.Config{}, nil, prs, nil)
+	send := func(method, path, origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, origin := range []string{"http://evil.example", "null"} {
+		if rec := send(http.MethodPost, "/prs/refresh", origin); rec.Code != http.StatusForbidden {
+			t.Errorf("refresh from %s = %d, want 403", origin, rec.Code)
+		}
+	}
+	if n := searches.Load(); n != 0 {
+		t.Errorf("%d searches for other sites, want 0", n)
+	}
+
+	rec := send(http.MethodPost, "/prs/refresh", "http://example.com")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Errorf("refresh = %d to %q, want 303 to /", rec.Code, rec.Header().Get("Location"))
+	}
+	if n := searches.Load(); n != 1 {
+		t.Errorf("%d searches, want 1", n)
+	}
+	if body := send(http.MethodGet, "/fragment/prs", "").Body.String(); !strings.Contains(body, "No open pull requests.") {
+		t.Error("the panel does not show the new result")
+	}
+
+	// The button is in the title and submits the form behind it.
+	body := send(http.MethodGet, "/", "").Body.String()
+	button := `(?s)Pull requests\s*<button form="prs-refresh"[^>]* aria-label="Refresh pull requests"[^>]*>.*?</h2>`
+	if !regexp.MustCompile(button).MatchString(body) {
+		t.Error("no refresh button after the title")
+	}
+	if !strings.Contains(body, `<form id="prs-refresh" method="post" action="/prs/refresh"></form>`) {
+		t.Error("the form of the refresh button is missing")
+	}
+}
+
+// Without a configuration there is no button, and a request does nothing;
+// internal/github tests that it sends nothing.
+func TestRefreshPullRequestsUnconfigured(t *testing.T) {
+	resetTables(t)
+	if body := get(t, "/").Body.String(); strings.Contains(body, "prs-refresh") {
+		t.Error("the page has a refresh button although GitHub is not configured")
+	}
+	if rec := postForm(t, "/prs/refresh", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("refresh = %d, want 303", rec.Code)
 	}
 }

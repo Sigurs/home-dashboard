@@ -7,6 +7,9 @@ cd "$(dirname "$0")"
 
 CONTAINER=${CONTAINER:-podman}
 COMPOSE=${COMPOSE:-podman-compose}
+# The version shown on /about and the tag of the images `image` builds. CI
+# sets it. Exported because compose.yaml passes it to its builds.
+export VERSION=${VERSION:-dev}
 
 # Pinned images (PLAN.md §3). The runtime image digest is pinned in the
 # Dockerfile; see NOTES.md.
@@ -28,7 +31,8 @@ usage() {
 	cat <<EOF
 usage: ./build.sh <command>
 
-  tidy   go mod tidy — the only command that writes to the project
+  tidy   go mod tidy — the only command that writes to the project, except
+         that visual writes its output folder
   lint   gofmt -l and go vet in the golang container
   test   go test -race -count=1 ./... via the compose test profile
   image  build the dashboard, mockapi and snmpd images; fail if one of the
@@ -74,7 +78,7 @@ cmd_lint() {
 		# go vet type-checks, so the licenses.json the about package
 		# embeds must exist: generate it in a writable copy (the mount
 		# stays read-only; tidy remains the only command writing to the
-		# project).
+		# project, except that visual writes its output folder).
 		cp -a /src /tmp/src
 		cd /tmp/src
 		go generate ./...
@@ -89,8 +93,8 @@ cmd_test() {
 }
 
 cmd_image() {
-	local tag="home-dashboard:$(cat VERSION)"
-	"$CONTAINER" build --target dashboard -t "$tag" .
+	local tag="home-dashboard:$VERSION"
+	"$CONTAINER" build --build-arg "VERSION=$VERSION" --target dashboard -t "$tag" .
 
 	# Print the size and enforce the 30 MB budget (PLAN.md §3).
 	local size
@@ -102,8 +106,8 @@ cmd_image() {
 	fi
 
 	# The mockapi test double (phase 6) gets the same budget check.
-	local mocktag="home-dashboard-mockapi:$(cat VERSION)"
-	"$CONTAINER" build --target mockapi -t "$mocktag" .
+	local mocktag="home-dashboard-mockapi:$VERSION"
+	"$CONTAINER" build --build-arg "VERSION=$VERSION" --target mockapi -t "$mocktag" .
 	size=$("$CONTAINER" image inspect --format "{{.Size}}" "$mocktag")
 	echo "image $mocktag: $((size / 1024 / 1024)) MiB ($size bytes)"
 	if [ "$size" -ge $((30 * 1024 * 1024)) ]; then
@@ -112,7 +116,7 @@ cmd_image() {
 	fi
 
 	# The snmpd test agent: never deployed, so it has no size budget.
-	"$CONTAINER" build --target snmpd -t "home-dashboard-snmpd:$(cat VERSION)" .
+	"$CONTAINER" build --target snmpd -t "home-dashboard-snmpd:$VERSION" .
 }
 
 # --force-recreate: podman-compose 1.5 rebuilds the image with --build but
@@ -245,19 +249,19 @@ smoke_export() {
 	grep -q "$SMOKE_BOOKMARK" <<<"$body"
 }
 
-# 5. /about lists the pgx module (§10 smoke check 5).
+# 5. /about lists the pgx module and shows the version of this build (§10
+# smoke check 5). The linker silently ignores a wrong -X path, so only this
+# check notices a version that did not reach the binary.
 smoke_about() {
 	# Read the page first: piped into grep -q, curl fails with "Failed
 	# writing body" once grep exits early, and pipefail fails the check.
 	local body
 	body=$(curl -fsS "$SMOKE_BASE/about") || return 1
-	grep -q 'github.com/jackc/pgx/v5' <<<"$body"
+	grep -q 'github.com/jackc/pgx/v5' <<<"$body" || return 1
+	grep -qF "version <span class=\"nc-num\">$VERSION</span>" <<<"$body"
 }
 
 cmd_scan() {
-	local version
-	version=$(cat VERSION)
-
 	# trivy-db is a named volume holding Trivy's vulnerability database
 	# cache, so repeat runs don't re-download it (only the first run
 	# needs network). The scan containers get no docker/podman socket and
@@ -280,8 +284,8 @@ cmd_scan() {
 	# $scratch now: a trap fires after cmd_scan returned, when the local
 	# variable is already gone.
 	local scratch image
-	local images=("home-dashboard:$version" "home-dashboard-mockapi:$version"
-		"home-dashboard-snmpd:$version")
+	local images=("home-dashboard:$VERSION" "home-dashboard-mockapi:$VERSION"
+		"home-dashboard-snmpd:$VERSION")
 	# Only `visual` builds the browser image, so it may not exist (CI).
 	if "$CONTAINER" image inspect "$VISUAL_IMAGE" &>/dev/null; then
 		images+=("$VISUAL_IMAGE")
@@ -322,7 +326,7 @@ cmd_smoke() {
 	smoke_check "2 fragments: all 200, electricity shows c/kWh" smoke_fragments
 	smoke_check "3 bookmark: same-origin 303, evil Origin 403" smoke_bookmark
 	smoke_check "4 export: valid JSON with the new bookmark" smoke_export
-	smoke_check "5 about: lists github.com/jackc/pgx/v5" smoke_about
+	smoke_check "5 about: lists github.com/jackc/pgx/v5, shows version $VERSION" smoke_about
 
 	if [ "$SMOKE_FAILED" -ne 0 ]; then
 		echo "smoke: FAILED"

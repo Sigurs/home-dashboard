@@ -4,7 +4,7 @@
 
 /* --- page grid -------------------------------------------------------------
    Owner: a dashboard that fits the window. Above 800 px the page is as tall as
-   the window, three equal columns (two up to 1100 px) hold cards as tall as
+   the window, three equal columns (two up to 1279 px) hold cards as tall as
    their content, and only the main area scrolls when that is not enough. Edit mode keeps the
    layout: its controls appear in place and its forms open as popovers. Narrow
    screens stack everything. */
@@ -17,7 +17,7 @@ main,
 	min-width: 0;
 }
 
-/* A box only from 801 to 1100 px; otherwise its panels are items of the grid. */
+/* A box only from 801 to 1279 px; otherwise its panels are items of the grid. */
 .right-col { display: contents; }
 
 .nc-topbar,
@@ -59,7 +59,7 @@ body > .nc-alert { margin-bottom: var(--nc-gap); }
 	.router-devices { grid-area: devices; align-self: start; }
 }
 
-@media (min-width: 801px) and (max-width: 1100px) {
+@media (min-width: 801px) and (max-width: 1279px) {
 	.dashboard-page main {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-template-areas:
@@ -290,6 +290,12 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 
 /* --- pull requests ---------------------------------------------------------- */
 
+/* The negative margin keeps the title at the height of its text, and the focus
+   outline has no room for its usual gap. */
+.nc-title > .nc-iconbtn { width: 1.5rem; height: 1.5rem; margin: -0.25rem; outline-offset: 0; }
+/* app.js sets this until the answer is there. */
+.nc-title > .nc-iconbtn[aria-busy] { opacity: 0.4; cursor: default; }
+
 /* The rest of a long list scrolls below the title. The side padding keeps
    the rows' hover fill and the focus outlines inside the scrolling box. */
 .prs-body { max-height: 24rem; margin: 0 -0.5rem; padding: 0.15rem 0.5rem; overflow: auto; }
@@ -309,6 +315,8 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 .check { flex-wrap: wrap; row-gap: 0; }
 /* Close to a line's height, so that edit mode does not move the rows. */
 .check .nc-iconbtn { height: 1.5rem; }
+/* No room for it beside the edit controls. */
+body:is(.editing, :has(#edit-toggle:checked)) .check .chart { display: none; }
 .check-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .check-metric { font-size: 0.8125rem; color: var(--nc-fg-dim); }
 .spark { fill: none; stroke: var(--nc-blue); stroke-width: 1.5; vector-effect: non-scaling-stroke; }

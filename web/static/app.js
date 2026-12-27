@@ -123,9 +123,11 @@ searchInput.addEventListener("input", filterItems);
 searchInput.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter") return;
   ev.preventDefault();
-  const first = [...searchableItems()].find((el) => !el.hidden && el.querySelector("a[href]"));
+  // The filter hides every bookmark of a group that matches by name only: then take its first one.
+  const links = [...document.querySelectorAll("[data-search]:not([hidden]) a[href]")];
+  const first = links.find((a) => !a.closest("[hidden]")) || links[0];
   if (first) {
-    window.location.href = first.querySelector("a[href]").href;
+    window.open(first.href, "_blank", "noopener");
   } else if (searchInput.value.trim() !== "" && WEBSEARCH_BASE) {
     // No local match: query the configured SearXNG in a new tab; the
     // "noopener" feature string leaves the new tab no window.opener.
@@ -157,31 +159,52 @@ for (const el of document.querySelectorAll("[data-refresh]")) {
   const note = document.createElement("p");
   note.className = "stale-note";
   let lastOk = Date.now();
+  const update = async () => {
+    try {
+      // The timeout also covers reading the body of a server that hangs.
+      const res = await fetch("/fragment/" + el.dataset.fragment, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error("status " + res.status);
+      el.innerHTML = await res.text(); // also removes the note
+      el.classList.remove("is-stale");
+      lastOk = Date.now();
+      syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
+      initCheckSortables(el); // the swap recreates ul.check-list; re-arm drag
+    } catch { // offline, slow or an error status: keep the old content
+      const age = Date.now() - lastOk;
+      if (age >= Math.max(3 * interval, 60000)) {
+        note.textContent = `last updated ${Math.floor(age / 60000)} min ago`;
+        el.append(note);
+        el.classList.add("is-stale");
+      }
+    }
+  };
   const poll = async () => {
     // Edit mode pauses the swap: a periodic refresh would clobber open
     // edit forms and popovers (the checks panel is editable in place).
-    if (!document.body.classList.contains("editing")) {
-      try {
-        // The timeout also covers reading the body of a server that hangs.
-        const res = await fetch("/fragment/" + el.dataset.fragment, { signal: AbortSignal.timeout(10000) });
-        if (!res.ok) throw new Error("status " + res.status);
-        el.innerHTML = await res.text(); // also removes the note
-        el.classList.remove("is-stale");
-        lastOk = Date.now();
-        syncSecrets(el); // the swap recreates [data-reveal]; re-apply the state
-        initCheckSortables(el); // the swap recreates ul.check-list; re-arm drag
-      } catch { // offline, slow or an error status: keep the old content
-        const age = Date.now() - lastOk;
-        if (age >= Math.max(3 * interval, 60000)) {
-          note.textContent = `last updated ${Math.floor(age / 60000)} min ago`;
-          el.append(note);
-          el.classList.add("is-stale");
-        }
-      }
-    }
+    if (!document.body.classList.contains("editing")) await update();
     setTimeout(poll, interval);
   };
   setTimeout(poll, interval);
+
+  // A form named <fragment>-refresh makes the server fetch new data first. It
+  // answers when it has them. Edit mode does not matter: only the pull
+  // requests have this form, and they have nothing to edit.
+  const form = document.getElementById(el.dataset.fragment + "-refresh");
+  form?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const button = form.elements[0];
+    if (button.ariaBusy) return; // not disabled: that would drop the focus
+    button.ariaBusy = "true";
+    try {
+      const res = await fetch(form.action, { method: "POST", signal: AbortSignal.timeout(65000) });
+      if (!res.ok) throw new Error("status " + res.status);
+      await update();
+    } catch {
+      note.textContent = "could not refresh";
+      el.append(note);
+    }
+    button.ariaBusy = null;
+  });
 }
 
 // --- secrets (public IP, wifi MACs): blurred until clicked -------------------

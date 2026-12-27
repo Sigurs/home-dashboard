@@ -15,7 +15,7 @@
 
 ## 3. Integration checks
 
-- [ ] 3.1 Push the branch and check this change's PR CI run: the `build` job runs on an arm64 runner, the `docker-compose` shim works (the runner image provides the `docker compose` plugin), and `./build.sh all` passes including the Trivy scan of the arm64 images; verify the `publish` job is skipped on the pull request.
+- [x] 3.1 Push the branch and check this change's PR CI run: the `build` job runs on an arm64 runner, the `docker-compose` shim works (the runner image provides the `docker compose` plugin), and `./build.sh all` passes including the Trivy scan of the arm64 images; verify the `publish` job is skipped on the pull request. Note: the PR run never ran, because pull request runs from the fork wait for the owner's approval. Observed instead on the default branch: in run 52043081824 (push to `master`, commit d4abe04) the `build` job succeeded on the arm64 runner, including the `docker-compose` shim and `./build.sh all` with the Trivy scan, and the `publish` job succeeded. The skip on pull requests was not observed in a run, only read in `.github/workflows/build.yml`: the job's `if:` requires `github.event_name == 'push'` and the default branch.
 - [x] 3.2 Run `openspec validate publish-arm64-image --strict`; verify it reports the change as valid.
 
 ## Workflow follow-up

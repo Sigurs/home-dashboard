@@ -25,9 +25,17 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     outputs:
-      version: ${{ steps.save.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+
+      # YYYY.MM.DD-<hash>-<run number>. The date is the commit's, in UTC, so
+      # running a run again gives the same version.
+      - name: version
+        id: version
+        run: |
+          date=$(TZ=UTC git show -s --date=format-local:%Y.%m.%d --format=%cd HEAD)
+          echo "version=$date-${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: docker compose shim
         run: |
@@ -41,15 +49,15 @@ jobs:
         env:
           CONTAINER: docker
           COMPOSE: docker-compose
+          VERSION: ${{ steps.version.outputs.version }}
 
       # Hand the exact image that passed scan and smoke to the publish job.
       - name: save image
         id: save
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          version=$(cat VERSION)
-          docker save "home-dashboard:$version" -o image.tar
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        run: docker save "home-dashboard:$VERSION" -o image.tar
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
 
       - uses: actions/upload-artifact@v7
         if: steps.save.outcome == 'success'

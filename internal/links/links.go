@@ -117,6 +117,8 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, cfg *config.Config, poller
 	// PRG — 303 back to the index so the acknowledged device drops out
 	// of the new-devices list on reload.
 	mux.Handle("POST /api/devices/{mac}/ack", s.cop.Handler(http.HandlerFunc(s.ackDevice)))
+
+	mux.Handle("POST /prs/refresh", s.cop.Handler(http.HandlerFunc(s.refreshPRs)))
 }
 
 type server struct {
@@ -435,6 +437,16 @@ func (s *server) ackDevice(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// --- pull requests ----------------------------------------------------------
+
+// refreshPRs asks GitHub now and redirects to the index when the poll has
+// ended. It takes no input; github.Poller limits how often GitHub is asked. A
+// failed poll is shown in the panel, not here.
+func (s *server) refreshPRs(w http.ResponseWriter, r *http.Request) {
+	s.prs.Refresh(r.Context())
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

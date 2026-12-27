@@ -9,8 +9,8 @@ TBD - created by archiving change phase-08-about. Update Purpose after archive.
 
 The server SHALL serve `GET /about` as a read-only HTML page (HTTP 200)
 showing the app name and its version: the version injected at build time via
-`-ldflags -X` from the `VERSION` file (§9), or `dev` when the binary was
-built without the injection (plain `go run`/`go test`). The page SHALL list
+`-ldflags -X` (§9), or `dev` when no version was given to the build (a local
+image, plain `go run`/`go test`). The page SHALL list
 every license from the embedded `licenses.json`, one `<details>/<summary>`
 entry per license so that clicking an entry expands its full text with **no
 JavaScript** (matching §7's no-JS ethos and keeping app.js within budget);
@@ -25,8 +25,8 @@ and a "licenses unavailable" message instead of failing.
 - **WHEN** a client sends `GET /about` to a running server
 - **THEN** the response status is 200
 - **AND** the body shows the app name and the version the binary was built
-  with (the injected `VERSION` value in a release build; `dev` without
-  ldflags injection)
+  with (for example `2026.12.28-0a1b2c3-57` in a published image; `dev` in a
+  local build)
 
 #### Scenario: license entries expand without JavaScript
 

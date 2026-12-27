@@ -1,7 +1,7 @@
 {{/* Pull requests (openspec change github-prs-panel): rendered inline AND at
-     /fragment/prs. Read-only: links to GitHub, no forms. The title is in
-     index.html, outside this part, which is what scrolls: a refresh then
-     keeps the scroll position. */}}
+     /fragment/prs. Read-only: links to GitHub, no forms. The title and its
+     refresh button are in index.html, outside this part, which is what
+     scrolls: a refresh then keeps the scroll position. */}}
 {{define "prs"}}
 {{if .PRs.Error}}<p class="nc-alert" role="alert">{{.PRs.Error}}</p>{{end}}
 {{range .PRs.Notes}}<p class="nc-muted">{{.}}</p>{{end}}
@@ -18,11 +18,11 @@
 			<span{{if .Private}} class="secret" data-reveal="{{.URL}}" title="Click to show or hide"{{end}}>{{.Repo}}</span></span>
 		<span class="pr-meta">{{.Author}} · {{.Age}}</span>
 		{{if .Private}}
-		<span class="pr-title"><a href="{{.URL}}">#{{.Number}}</a>
+		<span class="pr-title"><a href="{{.URL}}" target="_blank" rel="noopener">#{{.Number}}</a>
 			<span class="secret" data-reveal="{{.URL}}" title="Click to show or hide" role="button" tabindex="0"
 				aria-pressed="false" aria-label="Show private pull request #{{.Number}}">{{.Title}}</span></span>
 		{{else}}
-		<span class="pr-title"><a href="{{.URL}}">#{{.Number}} {{.Title}}</a></span>
+		<span class="pr-title"><a href="{{.URL}}" target="_blank" rel="noopener">#{{.Number}} {{.Title}}</a></span>
 		{{end}}
 	</li>
 	{{end}}

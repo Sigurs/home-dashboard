@@ -48,7 +48,8 @@ no third-party requests).
    `GITHUB_TOKEN` and add `-e GITHUB_TOKEN`.
 
 3. Build the image: `./build.sh image` (tags it
-   `home-dashboard:$(cat VERSION)`).
+   `home-dashboard:dev`; set the environment variable `VERSION` for another
+   version and tag).
 
 4. Run it with the config mounted and the variables passed through
    (`-e NAME` forwards the caller's environment):
@@ -58,7 +59,7 @@ no third-party requests).
      -v ./config.yaml:/config.yaml:ro \
      -e DATABASE_URL -e MIKROTIK_PASSWORD \
      --read-only --cap-drop=ALL --security-opt=no-new-privileges:true \
-     home-dashboard:$(cat VERSION)
+     home-dashboard:dev
    ```
 
 The container is hardened for production use: distroless runtime image,
@@ -175,16 +176,16 @@ The log line `icon refresh` names the host and the reason of each failure.
 
 | Command | What it does |
 | --- | --- |
-| `tidy` | `go mod tidy` — the only command that writes to the project. |
+| `tidy` | `go mod tidy` — the only command that writes to the project, except that `visual` writes its output folder. |
 | `lint` | `gofmt -l` and `go vet` in the pinned golang container. |
 | `test` | `go test -race -count=1 ./...` via the compose test profile (starts the `db` service; the integration tests need it, everything else runs without a database). |
-| `image` | builds the `dashboard`, `mockapi` and `snmpd` (test agent) images; fails if one of the first two is 30 MB or larger. |
+| `image` | builds the `dashboard`, `mockapi` and `snmpd` (test agent) images, tagged with the environment variable `VERSION` (`dev` without it); fails if one of the first two is 30 MB or larger. |
 | `scan` | Trivy (pinned by digest, container only): `trivy fs` on the project with a read-only mount and the database cache in a named volume, then `podman save` + `trivy image --input` for each built image, and the browser image of `visual` if it exists — no container socket. Exits 1 on any CRITICAL/HIGH finding. |
 | `up` | `compose up -d --build` (the local test stack). |
 | `down` | `compose down`. |
 | `logs` | follow the compose logs. |
 | `smoke` | `up`, wait for `/healthz` (120 s budget), run the five PLAN.md §10 checks with curl against localhost, then `down` — even when a check fails. Each check prints PASS/FAIL. |
-| `visual` | screenshots of the page at 390, 1000, 1101 and 1440 px (normal, edit mode, an open form, outdated sections) and a few layout checks, with mock data in a temporary stack. Works while another stack runs. The images go to `tools/visual/out/`. Each check prints PASS, FAIL or KNOWN (a defect that has its own entry in `tools/visual/check.py`); exits 1 on a FAIL. The first run builds a browser image of about 850 MB. |
+| `visual` | screenshots of the page at 390, 1000, 1279, 1280 and 1440 px (normal, edit mode, an open form, outdated sections) and a few layout checks, with mock data in a temporary stack. Works while another stack runs. The images go to `tools/visual/out/`. Each check prints PASS or FAIL; exits 1 on a FAIL. The first run builds a browser image of about 850 MB. |
 | `all` | `lint test image scan smoke`, in order; stops at the first failure. |
 | `deploy` | the owner's local deployment (`compose.deploy.yaml` — real router + SearXNG, no mockapi). Source `.env.local` first; warns if the MikroTik variables are unset. |
 | `deploy-down` | stop the deployment stack. |
@@ -192,10 +193,14 @@ The log line `icon refresh` names the host and the reason of each failure.
 ## The about page and licenses
 
 `/about` shows the app version — injected at image build time from the
-`VERSION` file via `-ldflags -X` (a plain `go run`/`go test` build shows
-`dev`) — and the license list of every module linked into the binary, plus
-the Go standard library and the vendored SortableJS. Each entry expands its
-full license text with a plain `<details>` element (no JavaScript).
+build argument `VERSION` via `-ldflags -X` — and the license list of every
+module linked into the binary, plus the Go standard library and the vendored
+SortableJS. Each entry expands its full license text with a plain `<details>`
+element (no JavaScript).
+
+A published image has a version like `2026.12.28-0a1b2c3-57`: the UTC date of
+the commit, its short hash and the number of the CI run. It is also the image's
+tag. Local builds show `dev`.
 
 The list is generated at build time: `go generate ./...` runs
 `tools/genlicenses`, which writes `internal/about/licenses.json` (generated
@@ -377,6 +382,9 @@ Each entry starts with an icon; hover over it for the status and the reason.
 
 ### Good to know
 
+- **Refresh now:** the round arrow after the title asks GitHub at once, for example
+  after a merge. It is dimmed until the answer is there. Within 10 seconds of the
+  last update it asks nothing and shows that result, to save GitHub's hourly limit.
 - **Private repositories:** their name and title are blurred until you click them.
   This only guards against glances: the page has no login, so everyone who can open
   it can also read them in its source.

@@ -5,9 +5,9 @@ import time
 from cdp import Page
 
 URL = "http://dashboard:8080/"
-SIZES = ((390, 844), (1000, 1300), (1101, 1000), (1440, 1000))
-# Defects that exist already: they do not fail the run, but their absence does.
-KNOWN = {1101: "table.windows"}  # the "Cheapest" table is wider than its panel
+# A phone, two columns (a narrow window and the widest) and three columns (the
+# narrowest window and a wide one).
+SIZES = ((390, 844), (1000, 1300), (1279, 1000), (1280, 1000), (1440, 1000))
 
 # Each check is JavaScript that returns a list of the elements at fault.
 
@@ -96,14 +96,8 @@ def check(name, width, view, script):
     global failed
     found = page.js(script)
     result = "FAIL" if found else "PASS"
-    known = KNOWN.get(width) if name == "width" else None
-    if known and found == [known]:
-        result = "KNOWN"
-    elif known and known not in found:
-        result = "FAIL"
-        found.append(f"known defect is gone, remove it from KNOWN: {known}")
-    failed = failed or result == "FAIL"
-    print(f"{result:5} {width:4} {view:8} {name:8} {'; '.join(found)}".rstrip(), flush=True)
+    failed = failed or bool(found)
+    print(f"{result} {width:4} {view:8} {name:8} {'; '.join(found)}".rstrip(), flush=True)
 
 
 def shot(width, view):

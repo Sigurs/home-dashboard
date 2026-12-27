@@ -590,7 +590,8 @@ func TestCrossOriginPOSTForbidden(t *testing.T) {
 
 	paths := []string{"/shortlinks", "/groups", "/bookmarks",
 		"/api/shortlinks/order", "/api/groups/order", "/api/bookmarks/order", "/api/import",
-		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order"}
+		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order",
+		"/prs/refresh"}
 	// "null" is what a sandboxed iframe on any site sends.
 	for _, origin := range []string{"http://evil.example", "null"} {
 		for _, path := range paths {
@@ -879,6 +880,22 @@ func TestIndexPage(t *testing.T) {
 	if !strings.Contains(body, "https://argo.example.com/favicon.ico") {
 		t.Error("index page does not use the origin favicon fallback")
 	}
+	// Short links and bookmarks open in a new tab, internal links do not.
+	for _, want := range []string{
+		`<a href="https://argo.example.com" target="_blank" rel="noopener">ArgoCD</a>`,
+		`<a href="https://go.dev" target="_blank" rel="noopener">Go</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page does not contain %q", want)
+		}
+	}
+	for _, href := range []string{"/about", "/api/export"} {
+		_, tag, found := strings.Cut(body, `<a href="`+href+`"`)
+		tag, _, _ = strings.Cut(tag, ">")
+		if !found || strings.Contains(tag, "target") {
+			t.Errorf("the link to %s is missing or has a target", href)
+		}
+	}
 }
 
 // --- Todos panel -------------------------------------------------------------------
@@ -1120,13 +1137,14 @@ func TestAppJSSizeBudget(t *testing.T) {
 	// test (openspec change edit-stale-test-usability). 380 → 450 for the
 	// todo panel's updates in place (openspec change todo-inplace-updates).
 	// 450 → 460 for icons that failed before the script ran (openspec change
-	// cached-link-icons).
+	// cached-link-icons). 460 → 480 for the manual refresh of the pull
+	// requests (openspec change refresh-pull-requests).
 	src, err := fs.ReadFile(web.FS, "static/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "\n"); n > 460 {
-		t.Errorf("app.js is %d lines, budget is 460", n)
+	if n := strings.Count(string(src), "\n"); n > 480 {
+		t.Errorf("app.js is %d lines, budget is 480", n)
 	}
 }
 

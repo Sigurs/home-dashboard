@@ -124,7 +124,8 @@ func TestPanelFromFixtures(t *testing.T) {
 	for _, want := range []string{
 		"dependabot", "it has no checks", "octo-agent · 3h<",
 		"&lt;img src=x onerror=alert(1)&gt;",
-		`<a href="https://github.com/octo-home/family-budget/pull/7">#7</a>`,
+		`<a href="https://github.com/octo-home/family-budget/pull/7" target="_blank" rel="noopener">#7</a>`,
+		`<a href="https://github.com/octo-friend/weather-lib/pull/2718" target="_blank" rel="noopener">#2718 `,
 		`aria-label="Show private pull request #7"`,
 	} {
 		if !strings.Contains(html, want) {
@@ -424,6 +425,102 @@ func TestHangingServer(t *testing.T) {
 	}
 }
 
+// --- manual refresh -----------------------------------------------------------------
+
+// endGap makes the last poll old enough for a manual refresh.
+func endGap(p *Poller) { p.lastEnd = p.lastEnd.Add(-manualGap) }
+
+func TestRefreshJoinsRunningPoll(t *testing.T) {
+	var searches atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	p := newPoller(t, func(w http.ResponseWriter, _ *http.Request) {
+		if searches.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		io.WriteString(w, answer(0))
+	})
+	ctx := context.Background()
+	go p.cycle(ctx, 0) // a regular poll
+	<-started
+
+	const callers = 5
+	returned := make(chan string, callers)
+	for range callers {
+		go func() {
+			p.Refresh(ctx)
+			returned <- p.PanelData().Message
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := len(returned); n != 0 {
+		t.Errorf("%d calls returned during the poll", n)
+	}
+	close(release)
+	for range callers {
+		if got := <-returned; got != "No open pull requests." {
+			t.Errorf("message after the refresh = %q", got)
+		}
+	}
+	if n := searches.Load(); n != 1 {
+		t.Errorf("%d searches, want 1", n)
+	}
+}
+
+func TestRefreshGap(t *testing.T) {
+	var searches atomic.Int32
+	p := newPoller(t, func(w http.ResponseWriter, _ *http.Request) {
+		searches.Add(1)
+		io.WriteString(w, answer(0))
+	})
+	ctx := context.Background()
+	p.Refresh(ctx)
+	p.Refresh(ctx)
+	if n := searches.Load(); n != 1 {
+		t.Errorf("%d searches within the gap, want 1", n)
+	}
+	endGap(p)
+	p.Refresh(ctx)
+	if n := searches.Load(); n != 2 {
+		t.Errorf("%d searches after the gap, want 2", n)
+	}
+	p.cycle(ctx, 0)
+	if n := searches.Load(); n != 3 {
+		t.Errorf("%d searches, want 3: the gap must not hold up a regular poll", n)
+	}
+}
+
+func TestRefreshDuringPause(t *testing.T) {
+	var requests atomic.Int32
+	p := newPoller(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Retry-After", "600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	p.Refresh(context.Background())
+	endGap(p)
+	p.Refresh(context.Background())
+	if n := requests.Load(); n != 1 {
+		t.Errorf("%d requests, want none during the pause", n-1)
+	}
+	if got := p.PanelData().Error; got != errTextRateLimit+"." {
+		t.Errorf("error = %q", got)
+	}
+}
+
+func TestRefreshOutlivesCaller(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := newPoller(t, func(w http.ResponseWriter, _ *http.Request) {
+		cancel() // the browser leaves during the poll
+		io.WriteString(w, answer(0))
+	})
+	p.Refresh(ctx)
+	if got := p.PanelData().Message; got != "No open pull requests." {
+		t.Errorf("message = %q, want the result of the poll", got)
+	}
+}
+
 // --- states without a result ------------------------------------------------------
 
 func TestUnconfiguredSendsNothing(t *testing.T) {
@@ -439,6 +536,10 @@ func TestUnconfiguredSendsNothing(t *testing.T) {
 		p := Start(ctx, cfg)
 		time.Sleep(50 * time.Millisecond)
 		cancel()
+		p.Refresh(context.Background())
+		if p.PanelData().Configured {
+			t.Errorf("%q: the panel counts as configured", want)
+		}
 		if html := render(t, p.PanelData()); !strings.Contains(html, want) || strings.Contains(html, testToken) {
 			t.Errorf("page = %q, want %q", html, want)
 		}
@@ -450,8 +551,8 @@ func TestUnconfiguredSendsNothing(t *testing.T) {
 
 func TestWaitingAndShutdown(t *testing.T) {
 	p := newPoller(t, github(answer(0)))
-	if got := p.PanelData().Message; got != "Waiting for the first answer from GitHub." {
-		t.Errorf("message before the first poll = %q", got)
+	if got := p.PanelData(); got.Message != "Waiting for the first answer from GitHub." || !got.Configured {
+		t.Errorf("panel before the first poll = %+v", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

@@ -22,10 +22,11 @@ type Row struct {
 
 // Panel is the input of the "prs" template.
 type Panel struct {
-	Message string   // shown instead of rows: not configured, no result yet, none open
-	Error   string   // the last update failed
-	Notes   []string // what is missing from the list
-	Rows    []Row
+	Configured bool     // false: there is nothing to refresh
+	Message    string   // shown instead of rows: not configured, no result yet, none open
+	Error      string   // the last update failed
+	Notes      []string // what is missing from the list
+	Rows       []Row
 }
 
 // PanelData builds the panel from the poller's last result; it never talks to
@@ -43,12 +44,12 @@ func (p *Poller) PanelData() Panel {
 	now := time.Now()
 	if p.lastOK.IsZero() {
 		if p.errText != "" {
-			return Panel{Error: p.errText + "."}
+			return Panel{Configured: true, Error: p.errText + "."}
 		}
-		return Panel{Message: "Waiting for the first answer from GitHub."}
+		return Panel{Configured: true, Message: "Waiting for the first answer from GitHub."}
 	}
 
-	var panel Panel
+	panel := Panel{Configured: true}
 	if p.errText != "" {
 		panel.Error = fmt.Sprintf("Update failed: %s. Last updated %s ago.", p.errText, age(now.Sub(p.lastOK)))
 	}

@@ -24,7 +24,7 @@
 					<span class="drag-handle edit-only" aria-hidden="true"><span class="nc-icon nc-icon-grip"></span></span>
 					<img class="icon" alt="" data-letter="{{.Title}}"
 						src="{{$.IconSrc .IconURL .URL}}">
-					<a href="{{.URL}}">{{.Title}}</a>
+					<a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>
 					<details class="edit-only item-edit">
 						<summary class="nc-iconbtn" aria-label="Edit {{.Title}}"><span class="nc-icon nc-icon-pencil" aria-hidden="true"></span></summary>
 						<form class="nc-popover nc-form" method="post" action="/shortlinks/{{.ID}}">
@@ -118,7 +118,7 @@
 								<img class="icon" alt="" data-letter="{{.Title}}"
 									src="{{$.IconSrc .IconURL .URL}}">
 								<div>
-									<a href="{{.URL}}">{{.Title}}</a>
+									<a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>
 									{{if .Description}}<p class="nc-muted description">{{.Description}}</p>{{end}}
 								</div>
 								<span class="edit-only row-actions">
@@ -170,7 +170,11 @@
 			</section>
 
 			<section class="nc-panel prs" aria-label="Pull requests">
-				<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Pull requests</h2>
+				<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Pull requests
+					{{if .PRs.Configured}}<button form="prs-refresh" class="nc-iconbtn" aria-label="Refresh pull requests" title="Refresh"><span class="nc-icon nc-icon-refresh" aria-hidden="true"></span></button>{{end}}
+				</h2>
+				{{/* A form is not allowed inside a heading, so the button names it. */}}
+				{{if .PRs.Configured}}<form id="prs-refresh" method="post" action="/prs/refresh"></form>{{end}}
 				<div class="prs-body" data-refresh="30" data-fragment="prs">
 					{{template "prs" .}}
 				</div>
