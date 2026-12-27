@@ -124,7 +124,8 @@ func TestPanelFromFixtures(t *testing.T) {
 	for _, want := range []string{
 		"dependabot", "it has no checks", "octo-agent · 3h<",
 		"&lt;img src=x onerror=alert(1)&gt;",
-		`<a href="https://github.com/octo-home/family-budget/pull/7">#7</a>`,
+		`<a href="https://github.com/octo-home/family-budget/pull/7" target="_blank" rel="noopener">#7</a>`,
+		`<a href="https://github.com/octo-friend/weather-lib/pull/2718" target="_blank" rel="noopener">#2718 `,
 		`aria-label="Show private pull request #7"`,
 	} {
 		if !strings.Contains(html, want) {

@@ -880,6 +880,22 @@ func TestIndexPage(t *testing.T) {
 	if !strings.Contains(body, "https://argo.example.com/favicon.ico") {
 		t.Error("index page does not use the origin favicon fallback")
 	}
+	// Short links and bookmarks open in a new tab, internal links do not.
+	for _, want := range []string{
+		`<a href="https://argo.example.com" target="_blank" rel="noopener">ArgoCD</a>`,
+		`<a href="https://go.dev" target="_blank" rel="noopener">Go</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("index page does not contain %q", want)
+		}
+	}
+	for _, href := range []string{"/about", "/api/export"} {
+		_, tag, found := strings.Cut(body, `<a href="`+href+`"`)
+		tag, _, _ = strings.Cut(tag, ">")
+		if !found || strings.Contains(tag, "target") {
+			t.Errorf("the link to %s is missing or has a target", href)
+		}
+	}
 }
 
 // --- Todos panel -------------------------------------------------------------------

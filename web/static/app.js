@@ -123,9 +123,11 @@ searchInput.addEventListener("input", filterItems);
 searchInput.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter") return;
   ev.preventDefault();
-  const first = [...searchableItems()].find((el) => !el.hidden && el.querySelector("a[href]"));
+  // The filter hides every bookmark of a group that matches by name only: then take its first one.
+  const links = [...document.querySelectorAll("[data-search]:not([hidden]) a[href]")];
+  const first = links.find((a) => !a.closest("[hidden]")) || links[0];
   if (first) {
-    window.location.href = first.querySelector("a[href]").href;
+    window.open(first.href, "_blank", "noopener");
   } else if (searchInput.value.trim() !== "" && WEBSEARCH_BASE) {
     // No local match: query the configured SearXNG in a new tab; the
     // "noopener" feature string leaves the new tab no window.opener.

@@ -328,3 +328,14 @@ another site SHALL be rejected with HTTP 403.
 
 - **WHEN** a page of another site sends the refresh request
 - **THEN** the response status is 403 and nothing is sent to GitHub
+
+### Requirement: Pull requests open in a new tab
+
+The link of every listed pull request, private or not, SHALL open in a new tab, with or without
+JavaScript, and the opened page SHALL get no access to the dashboard's window.
+
+#### Scenario: public and private pull request
+
+- **WHEN** the owner clicks the link of a pull request in a public or a private repository
+- **THEN** its page on GitHub opens in a new tab without a `window.opener`
+- **AND** the dashboard stays open in its own tab

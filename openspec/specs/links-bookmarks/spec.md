@@ -226,7 +226,10 @@ JavaScript.
 ### Requirement: Search
 
 The search box SHALL be focusable with the "/" key. Typing SHALL filter the
-visible bookmarks and short links. Enter SHALL open the first matching entry.
+visible bookmarks and short links. Enter SHALL open the first visible match in
+a new tab with `noopener`, and SHALL NOT open a link hidden by the filter while
+another one is visible. When only group names match, so that no link is visible,
+Enter SHALL open the first bookmark of the first matching group that has one.
 When nothing matches, the page SHALL use the configured web-search fallback
 instead of a hardcoded third-party URL: the index page SHALL expose the
 configured `websearch_url` (the owner's SearXNG base URL, from trusted
@@ -245,7 +248,20 @@ nothing: local filtering only, no requests to any third party.
 
 - **WHEN** the search box has at least one visible match and the user presses
   Enter
-- **THEN** the first match is opened
+- **THEN** the first match opens in a new tab with `noopener`
+- **AND** the dashboard keeps the search text and the filter
+
+#### Scenario: Enter skips a hidden bookmark of the same group
+
+- **WHEN** a group holds "Go documentation" and then "PostgreSQL manual", the
+  user searches for "PostgreSQL" and presses Enter
+- **THEN** "PostgreSQL manual" opens, not the hidden "Go documentation"
+
+#### Scenario: Enter when only a group's name matches
+
+- **WHEN** the search text matches the name of a group with bookmarks, but no
+  short link or bookmark, and the user presses Enter
+- **THEN** the first bookmark of that group opens in a new tab
 
 #### Scenario: Enter with no match uses the configured web search
 
@@ -468,3 +484,19 @@ fill, and a short link SHALL get a fill while the pointer is over it.
 
 - **WHEN** a short link or the search field receives keyboard focus
 - **THEN** an outline is visible around it
+
+### Requirement: External links open in a new tab
+
+Short links and bookmarks SHALL open in a new tab, with or without JavaScript, and the opened page
+SHALL get no access to the dashboard's window. Links within the dashboard SHALL open in the same tab.
+
+#### Scenario: short link or bookmark
+
+- **WHEN** the user clicks a short link or a bookmark, with or without JavaScript
+- **THEN** its address opens in a new tab without a `window.opener`
+- **AND** the dashboard stays open in its own tab
+
+#### Scenario: internal link
+
+- **WHEN** the user follows the link to the about page, back to the dashboard, or to the JSON export
+- **THEN** no new tab is requested

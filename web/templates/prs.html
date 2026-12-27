@@ -18,11 +18,11 @@
 			<span{{if .Private}} class="secret" data-reveal="{{.URL}}" title="Click to show or hide"{{end}}>{{.Repo}}</span></span>
 		<span class="pr-meta">{{.Author}} · {{.Age}}</span>
 		{{if .Private}}
-		<span class="pr-title"><a href="{{.URL}}">#{{.Number}}</a>
+		<span class="pr-title"><a href="{{.URL}}" target="_blank" rel="noopener">#{{.Number}}</a>
 			<span class="secret" data-reveal="{{.URL}}" title="Click to show or hide" role="button" tabindex="0"
 				aria-pressed="false" aria-label="Show private pull request #{{.Number}}">{{.Title}}</span></span>
 		{{else}}
-		<span class="pr-title"><a href="{{.URL}}">#{{.Number}} {{.Title}}</a></span>
+		<span class="pr-title"><a href="{{.URL}}" target="_blank" rel="noopener">#{{.Number}} {{.Title}}</a></span>
 		{{end}}
 	</li>
 	{{end}}
