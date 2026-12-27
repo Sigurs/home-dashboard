@@ -27,15 +27,22 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      # The full history, because the version step counts commits.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      # YYYY.MM.DD-<hash>-<run number>. The date is the commit's, in UTC, so
-      # running a run again gives the same version.
+      # YYYY.MM.DD-<hash>-<daily build number>. The date is the commit's, in
+      # UTC. The number counts the first-parent commits of that date (one per
+      # merge), so running a run again gives the same version.
       - name: version
         id: version
         run: |
-          date=$(TZ=UTC git show -s --date=format-local:%Y.%m.%d --format=%cd HEAD)
-          echo "version=$date-${GITHUB_SHA::7}-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          export TZ=UTC
+          days=$(git log --first-parent --date=format-local:%Y.%m.%d --format=%cd)
+          date=${days%%$'\n'*}
+          count=$(grep -cxF "$date" <<<"$days")
+          echo "version=$date-${GITHUB_SHA::7}-$count" >> "$GITHUB_OUTPUT"
 
       - name: docker compose shim
         run: |

@@ -1602,6 +1602,17 @@ updated" notes and writing mock data again.
   `-X` path silently.
 - **Tags of one day do not sort by build**, because the hash comes before the number.
 
+### Post-plan: a daily build number (owner request, OpenSpec change `daily-build-number`)
+
+2026-12-27.
+
+- **The version ends with the build's number of the UTC day**, for example
+  `2026.12.28-0a1b2c3-2`, instead of the workflow's run number.
+- **CI counts first-parent commits** with the built commit's UTC date: one merge is one
+  build. The checkout fetches the full history for this.
+- **`2026.12.27-6d13105-40` stays published**, so later builds of that day have lower
+  numbers.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
