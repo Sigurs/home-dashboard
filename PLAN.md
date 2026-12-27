@@ -225,7 +225,7 @@ Scheduling and display:
 
 ### About page
 - **Location.** `/about`, linked from an ⓘ icon at the right end of the top bar.
-- **Version.** The build argument `VERSION`, injected with `-ldflags "-X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}"`. CI sets it to `YYYY.MM.DD-<short hash>-<run number>`; local builds are `dev`.
+- **Version.** The build argument `VERSION`, injected with `-ldflags "-X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}"`. CI sets it to `YYYY.MM.DD-<short hash>-<daily build number>`; local builds are `dev`.
 - **Licenses.** `tools/genlicenses` runs `go list -deps -f '{{with .Module}}…{{end}}' ./cmd/dashboard`. For each module, it finds the LICENSE file in the module directory and records the module path, version, license name (from the first lines of the file) and full text. It also adds the Go standard library and everything under `web/static/vendor/*/LICENSE`, then writes `internal/about/licenses.json`.
 - **Generation.** `go generate ./...` runs the tool. Both the Dockerfile and the test command run it before compiling.
 - **Display.** The page lists each license; clicking one expands its full text.

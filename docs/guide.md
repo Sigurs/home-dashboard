@@ -198,9 +198,9 @@ module linked into the binary, plus the Go standard library and the vendored
 SortableJS. Each entry expands its full license text with a plain `<details>`
 element (no JavaScript).
 
-A published image has a version like `2026.12.28-0a1b2c3-57`: the UTC date of
-the commit, its short hash and the number of the CI run. It is also the image's
-tag. Local builds show `dev`.
+A published image has a version like `2026.12.28-0a1b2c3-2`: the UTC date of
+the commit, its short hash and the number of the build on that day, starting at
+1. It is also the image's tag. Local builds show `dev`.
 
 The list is generated at build time: `go generate ./...` runs
 `tools/genlicenses`, which writes `internal/about/licenses.json` (generated
