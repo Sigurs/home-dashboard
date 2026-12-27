@@ -38,6 +38,9 @@ cd home-dashboard
 
 Open <http://localhost:8080>, and stop it with `./build.sh down`.
 
+After changing the page, `./build.sh visual` takes screenshots of it with mock
+data and checks the layout.
+
 To connect it to your own network, follow the [setup guide](docs/guide.md).
 
 > The page has no login. Keep it on your home network or behind something that

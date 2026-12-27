@@ -1,0 +1,19 @@
+# Config of the temporary stack. Everything points at mockapi; the credentials
+# are dummies. seed.sql adds what mockapi cannot provide.
+listen: ":8080"
+database_url: "postgres://postgres:dashboard@db:5432/postgres?sslmode=disable"
+timezone: "Europe/Helsinki"
+electricity:
+  url: "http://mockapi:8081/TodayAndDayForward"
+mikrotik:
+  base_url: "http://mockapi:8081"
+  user: "dashboard"
+  password: "dummy"
+  wan_interface: "ether1"
+  wifi_source: "wifi"
+  poll_interval: "5s"
+github:
+  token: "dummy"
+  accounts: ["octo-home", "octo-agent"]
+  api_url: "http://mockapi:8081"
+  poll_interval: "30s"

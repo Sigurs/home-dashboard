@@ -3,3 +3,4 @@
 internal/about/licenses.json
 *.key
 .config/
+tools/visual/out/

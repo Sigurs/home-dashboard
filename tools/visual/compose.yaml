@@ -1,0 +1,53 @@
+# Temporary stack of `./build.sh visual`: mock data only, no published port, no
+# named volume, no way to the internet. The image tags are its own, so the
+# local stack keeps its images.
+services:
+  dashboard:
+    build:
+      context: ../..
+      target: dashboard
+    image: home-dashboard:visual
+    networks: [mock]
+    volumes:
+      - ./config.yaml:/config.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    user: "65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  mockapi:
+    build:
+      context: ../..
+      target: mockapi
+    image: home-dashboard-mockapi:visual
+    networks: [mock]
+    read_only: true
+    user: "65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  db:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      # Dummy password, it protects nothing.
+      POSTGRES_PASSWORD: dashboard
+    networks: [mock]
+    tmpfs:
+      - /var/lib/postgresql
+    # Over TCP: the server of the image's init phase listens on the socket only.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+networks:
+  mock:
+    internal: true
