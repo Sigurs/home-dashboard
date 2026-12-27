@@ -187,7 +187,7 @@ keeping `-trimpath` and `CGO_ENABLED=0`. `./build.sh lint` SHALL keep the
 project mounted read-only, but `go vet` SHALL run against a writable copy on
 which `go generate ./...` has run (the embed makes `go vet` fail on a bare
 checkout otherwise); `tidy` remains the only subcommand that writes to the
-project. `internal/about/licenses.json` SHALL stay gitignored: generated,
+project, except that `visual` writes its output folder. `internal/about/licenses.json` SHALL stay gitignored: generated,
 never committed.
 
 #### Scenario: release images carry the version

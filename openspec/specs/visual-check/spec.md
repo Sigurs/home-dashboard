@@ -8,15 +8,15 @@ defects without manual work.
 
 ### Requirement: Screenshots of the page
 
-`./build.sh visual` SHALL take screenshots in headless Chromium at 390, 1000, 1101 and 1440 px width, each in four
-views: normal, edit mode, one open form, and with every live section marked as outdated. It SHALL write them to a
+`./build.sh visual` SHALL take screenshots in headless Chromium at 390, 1000, 1279, 1280 and 1440 px width, each in
+four views: normal, edit mode, one open form, and with every live section marked as outdated. It SHALL write them to a
 gitignored folder and replace the images of an earlier run. It SHALL NOT wait in real time for sections to become
 outdated, and the app SHALL contain no code for this command.
 
 #### Scenario: a run on an unchanged page
 
 - **WHEN** `./build.sh visual` runs
-- **THEN** the output folder has 16 images, one per width and view
+- **THEN** the output folder has 20 images, one per width and view
 - **AND** the command exits 0 and `git status` shows no change
 
 #### Scenario: outdated sections
@@ -24,24 +24,17 @@ outdated, and the app SHALL contain no code for this command.
 - **WHEN** the outdated view is captured
 - **THEN** every live section shows its "last updated" note, within 10 seconds
 
-### Requirement: Layout checks
+### Requirement: Layout defects fail the run
 
 The command SHALL check at every width that nothing scrolls sideways, that no panel title or "last updated" note
 covers the text of another, that edit controls are not clipped or covered, and that the open form is inside the
-window. It SHALL print one line per check and, after writing all images, exit non-zero if a check failed. A known
-defect SHALL be listed by element and width and reported as known on every run, without failing. A listed defect
-that no longer occurs SHALL fail the command.
+window. It SHALL print one line per check and, after writing all images, exit non-zero if a check failed.
 
 #### Scenario: a layout defect
 
 - **WHEN** a change clips an edit control, lets a note cover a title or makes a panel too wide
 - **THEN** the check for it prints `FAIL` with the width and the element
 - **AND** the images are written and the exit code is non-zero
-
-#### Scenario: the known defect
-
-- **WHEN** only the "Cheapest" table at 1101 px is too wide
-- **THEN** the check prints `KNOWN` and the exit code is 0
 
 ### Requirement: Isolated temporary stack
 

@@ -28,7 +28,8 @@ usage() {
 	cat <<EOF
 usage: ./build.sh <command>
 
-  tidy   go mod tidy — the only command that writes to the project
+  tidy   go mod tidy — the only command that writes to the project, except
+         that visual writes its output folder
   lint   gofmt -l and go vet in the golang container
   test   go test -race -count=1 ./... via the compose test profile
   image  build the dashboard, mockapi and snmpd images; fail if one of the
@@ -74,7 +75,7 @@ cmd_lint() {
 		# go vet type-checks, so the licenses.json the about package
 		# embeds must exist: generate it in a writable copy (the mount
 		# stays read-only; tidy remains the only command writing to the
-		# project).
+		# project, except that visual writes its output folder).
 		cp -a /src /tmp/src
 		cd /tmp/src
 		go generate ./...

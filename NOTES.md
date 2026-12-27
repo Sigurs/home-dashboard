@@ -1561,6 +1561,18 @@ updated" notes and writing mock data again.
 - **Not in `all` or CI:** the main result is images for a person, and the browser
   image is 850 MB. `scan` covers that image when it exists.
 
+### Post-plan: three columns from 1280 px (owner request, OpenSpec change `narrow-column-layout`)
+
+2026-12-27.
+
+- **Two columns up to 1279 px, three from 1280 px.** Just above 1100 px three columns
+  broke todo titles inside words and made the "Cheapest" table wider than its panel.
+  1280 px is the first width at which even the longest table text stays in the panel.
+- **Edit mode hides the sparkline of the status checks**, at every width: check names
+  broke after a few letters beside the edit controls, on phones too.
+- **`KNOWN` is gone from `check.py`**, with the defect it listed: every defect now fails
+  `./build.sh visual`. It takes 20 screenshots, with 1279 and 1280 px in place of 1101 px.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

@@ -346,7 +346,7 @@ Startup validation must fail with a clear message on: an unknown check type, a d
 
 | Command | Does |
 |---|---|
-| `tidy` | `go mod tidy` in the golang container, with the project mounted **read-write**. The only command that writes to the project. |
+| `tidy` | `go mod tidy` in the golang container, with the project mounted **read-write**. The only command that writes to the project, except that `visual` writes its output folder. |
 | `lint` | `gofmt -l` (fails if any file is listed) and `go vet ./...` |
 | `test` | `compose --profile test run --rm test`, which runs `go test -race -count=1 ./...` with the database available |
 | `image` | builds the `dashboard` and `mockapi` targets, tagged `home-dashboard:$(cat VERSION)` and `home-dashboard-mockapi:…`, and prints the image sizes |
