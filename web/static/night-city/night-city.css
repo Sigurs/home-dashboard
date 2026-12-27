@@ -1,4 +1,4 @@
-/* night-city 1.1.0 — a small dark theme: Tokyo Night colours, flat see-through
+/* night-city 1.2.0 — a small dark theme: Tokyo Night colours, flat see-through
  * panels with thin square lines, and a pixel-art street at night behind the page.
  * Plain CSS and images, nothing else.
  *
@@ -11,7 +11,7 @@
 @layer night-city {
 
 :root {
-	--nc-version: "1.1.0";
+	--nc-version: "1.2.0";
 
 	/* Tokyo Night */
 	--nc-bg: #1a1b26;
@@ -399,6 +399,8 @@ button.nc-primary:hover { color: var(--nc-bg-dark); background: var(--nc-cyan); 
 .nc-icon-comment { --nc-i: 22; }
 .nc-icon-clock { --nc-i: 23; }
 .nc-icon-draft { --nc-i: 24; }
+
+.nc-icon-refresh { --nc-i: 25; }
 
 /* --- small screens and preferences ---------------------------------------- */
 

@@ -1573,6 +1573,22 @@ updated" notes and writing mock data again.
 - **`KNOWN` is gone from `check.py`**, with the defect it listed: every defect now fails
   `./build.sh visual`. It takes 20 screenshots, with 1279 and 1280 px in place of 1101 px.
 
+### Post-plan: refresh button for the pull requests (owner request, OpenSpec change `refresh-pull-requests`)
+
+2026-12-27.
+
+- **`POST /prs/refresh`** waits for the poll and answers 303 to `/`. The script then
+  updates only the panel; without JavaScript the page loads again.
+- **One poll at a time.** The timer and the button share one mutex, so a click during a
+  poll waits for that one.
+- **10 seconds between a poll and a manual one**, because the page has no login and
+  GitHub's hourly limit is shared by all tokens of the owner. The pause GitHub asks for
+  applies too.
+- **Accepted risk.** Somebody on the network who asks all the time can still use up the
+  hourly limit when many pull requests are open.
+- **The theme got `refresh`** (version 1.2.0). `app.js` line budget raised from 460 to
+  480; the file has 477 lines.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`

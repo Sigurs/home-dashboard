@@ -170,7 +170,11 @@
 			</section>
 
 			<section class="nc-panel prs" aria-label="Pull requests">
-				<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Pull requests</h2>
+				<h2 class="nc-title"><span class="nc-icon nc-icon-list" aria-hidden="true"></span>Pull requests
+					{{if .PRs.Configured}}<button form="prs-refresh" class="nc-iconbtn" aria-label="Refresh pull requests" title="Refresh"><span class="nc-icon nc-icon-refresh" aria-hidden="true"></span></button>{{end}}
+				</h2>
+				{{/* A form is not allowed inside a heading, so the button names it. */}}
+				{{if .PRs.Configured}}<form id="prs-refresh" method="post" action="/prs/refresh"></form>{{end}}
 				<div class="prs-body" data-refresh="30" data-fragment="prs">
 					{{template "prs" .}}
 				</div>

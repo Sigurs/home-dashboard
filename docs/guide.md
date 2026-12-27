@@ -377,6 +377,9 @@ Each entry starts with an icon; hover over it for the status and the reason.
 
 ### Good to know
 
+- **Refresh now:** the round arrow after the title asks GitHub at once, for example
+  after a merge. It is dimmed until the answer is there. Within 10 seconds of the
+  last update it asks nothing and shows that result, to save GitHub's hourly limit.
 - **Private repositories:** their name and title are blurred until you click them.
   This only guards against glances: the page has no login, so everyone who can open
   it can also read them in its source.

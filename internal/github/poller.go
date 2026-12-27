@@ -12,13 +12,22 @@ import (
 // cycleTimeout bounds one poll with all its requests.
 const cycleTimeout = 60 * time.Second
 
-// Poller asks GitHub on a timer and keeps the last result in memory; the
-// panel only reads that. The mutex guards the fields below it.
+// manualGap is how long after a poll a manual refresh asks GitHub nothing: the
+// page has no login, and GitHub's hourly limit is shared by all tokens of the
+// owner.
+const manualGap = 10 * time.Second
+
+// Poller asks GitHub on a timer and on a manual refresh, and keeps the last
+// result in memory; the panel only reads that. Each mutex guards the fields
+// below it.
 type Poller struct {
 	cfg config.GitHub
 	cli *Client
 
-	mu          sync.Mutex
+	running sync.Mutex // held during a poll, so that only one runs
+	lastEnd time.Time
+
+	mu          sync.Mutex // never held during a poll: pages load meanwhile
 	last        searchResult
 	lastOK      time.Time // zero: no success yet
 	errText     string    // "" = the last cycle succeeded
@@ -51,13 +60,35 @@ func (p *Poller) run(ctx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		p.PollOnce(ctx)
+		p.cycle(ctx, 0)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
 	}
+}
+
+// Refresh polls now, unless the last poll has only just ended, and returns when
+// the result is stored. Without a token or accounts it sends nothing.
+func (p *Poller) Refresh(ctx context.Context) {
+	if !p.cfg.Configured() {
+		return
+	}
+	// WithoutCancel: the poll goes on when the browser that asked for it leaves.
+	p.cycle(context.WithoutCancel(ctx), manualGap)
+}
+
+// cycle runs one poll, or none if the last one ended less than gap ago. A
+// caller that waited for a running poll therefore returns with its result.
+func (p *Poller) cycle(ctx context.Context, gap time.Duration) {
+	p.running.Lock()
+	defer p.running.Unlock()
+	if time.Since(p.lastEnd) < gap {
+		return
+	}
+	p.PollOnce(ctx)
+	p.lastEnd = time.Now()
 }
 
 // PollOnce runs one cycle and logs exactly one line about it, unless GitHub

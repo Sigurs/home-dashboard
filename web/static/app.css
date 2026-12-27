@@ -290,6 +290,12 @@ body:not(:has(#show-completed:checked)) .todos-completed { display: none; }
 
 /* --- pull requests ---------------------------------------------------------- */
 
+/* The negative margin keeps the title at the height of its text, and the focus
+   outline has no room for its usual gap. */
+.nc-title > .nc-iconbtn { width: 1.5rem; height: 1.5rem; margin: -0.25rem; outline-offset: 0; }
+/* app.js sets this until the answer is there. */
+.nc-title > .nc-iconbtn[aria-busy] { opacity: 0.4; cursor: default; }
+
 /* The rest of a long list scrolls below the title. The side padding keeps
    the rows' hover fill and the focus outlines inside the scrolling box. */
 .prs-body { max-height: 24rem; margin: 0 -0.5rem; padding: 0.15rem 0.5rem; overflow: auto; }

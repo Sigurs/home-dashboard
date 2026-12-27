@@ -590,7 +590,8 @@ func TestCrossOriginPOSTForbidden(t *testing.T) {
 
 	paths := []string{"/shortlinks", "/groups", "/bookmarks",
 		"/api/shortlinks/order", "/api/groups/order", "/api/bookmarks/order", "/api/import",
-		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order"}
+		"/todos", "/todos/1", "/todos/1/delete", "/todos/1/done", "/api/todos/order",
+		"/prs/refresh"}
 	// "null" is what a sandboxed iframe on any site sends.
 	for _, origin := range []string{"http://evil.example", "null"} {
 		for _, path := range paths {
@@ -1120,13 +1121,14 @@ func TestAppJSSizeBudget(t *testing.T) {
 	// test (openspec change edit-stale-test-usability). 380 → 450 for the
 	// todo panel's updates in place (openspec change todo-inplace-updates).
 	// 450 → 460 for icons that failed before the script ran (openspec change
-	// cached-link-icons).
+	// cached-link-icons). 460 → 480 for the manual refresh of the pull
+	// requests (openspec change refresh-pull-requests).
 	src, err := fs.ReadFile(web.FS, "static/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "\n"); n > 460 {
-		t.Errorf("app.js is %d lines, budget is 460", n)
+	if n := strings.Count(string(src), "\n"); n > 480 {
+		t.Errorf("app.js is %d lines, budget is 480", n)
 	}
 }
 

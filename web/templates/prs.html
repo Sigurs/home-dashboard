@@ -1,7 +1,7 @@
 {{/* Pull requests (openspec change github-prs-panel): rendered inline AND at
-     /fragment/prs. Read-only: links to GitHub, no forms. The title is in
-     index.html, outside this part, which is what scrolls: a refresh then
-     keeps the scroll position. */}}
+     /fragment/prs. Read-only: links to GitHub, no forms. The title and its
+     refresh button are in index.html, outside this part, which is what
+     scrolls: a refresh then keeps the scroll position. */}}
 {{define "prs"}}
 {{if .PRs.Error}}<p class="nc-alert" role="alert">{{.PRs.Error}}</p>{{end}}
 {{range .PRs.Notes}}<p class="nc-muted">{{.}}</p>{{end}}
