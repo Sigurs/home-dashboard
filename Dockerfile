@@ -16,11 +16,13 @@ COPY . .
 RUN go generate ./...
 
 # Static binary: CGO_ENABLED=0, -trimpath for reproducible paths,
-# -s -w to drop debug info. -X injects the VERSION file's content as
+# -s -w to drop debug info. -X injects the build argument VERSION as
 # about.Version (§9); the mockapi binary does not link internal/about,
-# so the flag is a no-op there.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)" -o /out/dashboard ./cmd/dashboard
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)" -o /out/mockapi ./cmd/mockapi
+# so the flag is a no-op there. ARG comes this late so that a new version
+# repeats only the two compile steps.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}" -o /out/dashboard ./cmd/dashboard
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}" -o /out/mockapi ./cmd/mockapi
 
 # Runtime stage: digest pinned at first pull (recorded in NOTES.md).
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS dashboard

@@ -104,7 +104,7 @@ internal/about/       version (ldflags) and licenses.json (generated, gitignored
 tools/genlicenses/    writes internal/about/licenses.json
 migrations/           001_init.sql, …
 web/templates/  web/static/ (app.css, app.js, vendor/)
-Dockerfile  compose.yaml  build.sh  VERSION  config.example.yaml  .env.example
+Dockerfile  compose.yaml  build.sh  config.example.yaml  .env.example
 .gitignore  .dockerignore  README.md  NOTES.md
 ```
 
@@ -225,7 +225,7 @@ Scheduling and display:
 
 ### About page
 - **Location.** `/about`, linked from an ⓘ icon at the right end of the top bar.
-- **Version.** Read from the `VERSION` file at build time and injected with `-ldflags "-X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)"`. Start at `0.1.0`.
+- **Version.** The build argument `VERSION`, injected with `-ldflags "-X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}"`. CI sets it to `YYYY.MM.DD-<short hash>-<run number>`; local builds are `dev`.
 - **Licenses.** `tools/genlicenses` runs `go list -deps -f '{{with .Module}}…{{end}}' ./cmd/dashboard`. For each module, it finds the LICENSE file in the module directory and records the module path, version, license name (from the first lines of the file) and full text. It also adds the Go standard library and everything under `web/static/vendor/*/LICENSE`, then writes `internal/about/licenses.json`.
 - **Generation.** `go generate ./...` runs the tool. Both the Dockerfile and the test command run it before compiling.
 - **Display.** The page lists each license; clicking one expands its full text.
@@ -315,7 +315,7 @@ Startup validation must fail with a clear message on: an unknown check type, a d
 1. `build` stage (golang pinned image):
    - `go mod download`
    - `go generate ./...`
-   - `go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat VERSION)"`, with `CGO_ENABLED=0`, for `./cmd/dashboard` and `./cmd/mockapi`
+   - `go build -trimpath -ldflags "-s -w -X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION}"`, with `CGO_ENABLED=0`, for `./cmd/dashboard` and `./cmd/mockapi`
 2. `dashboard` stage: distroless static nonroot, `COPY --from=build /out/dashboard /dashboard`, `USER 65532`, `ENTRYPOINT ["/dashboard"]`
 3. `mockapi` stage: the same, with the mockapi binary
 
@@ -349,7 +349,7 @@ Startup validation must fail with a clear message on: an unknown check type, a d
 | `tidy` | `go mod tidy` in the golang container, with the project mounted **read-write**. The only command that writes to the project, except that `visual` writes its output folder. |
 | `lint` | `gofmt -l` (fails if any file is listed) and `go vet ./...` |
 | `test` | `compose --profile test run --rm test`, which runs `go test -race -count=1 ./...` with the database available |
-| `image` | builds the `dashboard` and `mockapi` targets, tagged `home-dashboard:$(cat VERSION)` and `home-dashboard-mockapi:…`, and prints the image sizes |
+| `image` | builds the `dashboard` and `mockapi` targets, tagged `home-dashboard:$VERSION` and `home-dashboard-mockapi:…` (`dev` without `VERSION`), and prints the image sizes |
 | `scan` | `trivy fs` on the project (read-only mount). Then, for each image, `podman save` it to the scratch directory and run `trivy image --input`, with no socket. Exit code 1 on CRITICAL/HIGH. Trivy's database cache goes in a named volume. |
 | `up` / `down` / `logs` | compose up -d --build / down / logs -f |
 | `smoke` | `up`, wait for `/healthz`, then run the smoke checks below with curl, then `down` |
@@ -363,7 +363,7 @@ The `smoke` checks:
 2. The fragment endpoints return 200, and the electricity fragment contains `c/kWh`.
 3. A same-origin `POST` adds a bookmark, and a cross-origin `POST` with `Origin: http://evil.example` returns 403.
 4. `/api/export` is valid JSON that includes the new bookmark.
-5. `/about` lists `github.com/jackc/pgx/v5`.
+5. `/about` lists `github.com/jackc/pgx/v5` and shows the version of the build.
 
 ## 11. Phases
 

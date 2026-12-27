@@ -14,10 +14,11 @@ import (
 )
 
 // Version is the -ldflags -X injection target (PLAN.md §9): the Dockerfile
-// passes -X github.com/sigurs/home-dashboard/internal/about.Version=$(cat
-// VERSION). Go's linker replaces the value of a string variable at build
-// time; a binary built without the flag (a plain `go run` or `go test`)
-// leaves it empty, and displayVersion() falls back to "dev".
+// passes -X github.com/sigurs/home-dashboard/internal/about.Version=${VERSION},
+// its build argument ("dev" by default). Go's linker replaces the value of a
+// string variable at build time; a binary built without the flag (a plain
+// `go run` or `go test`) leaves it empty, and displayVersion() falls back to
+// "dev".
 var Version string
 
 // displayVersion is the version the page shows: the injected Version, or

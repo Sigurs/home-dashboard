@@ -1589,6 +1589,19 @@ updated" notes and writing mock data again.
 - **The theme got `refresh`** (version 1.2.0). `app.js` line budget raised from 460 to
   480; the file has 477 lines.
 
+### Post-plan: a version for every build (owner request, OpenSpec change `build-version`)
+
+2026-12-27.
+
+- **`YYYY.MM.DD-<short hash>-<run number>`**, for example `2026.12.28-0a1b2c3-57`: CI
+  computes it from the commit's UTC date, its hash and the workflow's run number. It is
+  on the about page and is the tag on GHCR, next to `latest`.
+- **The `VERSION` file is gone.** `build.sh`, the Dockerfile and `compose.yaml` take the
+  version from `VERSION` in the environment; without it everything is `dev`.
+- **Smoke check 5 requires the version** on `/about`, because the linker ignores a wrong
+  `-X` path silently.
+- **Tags of one day do not sort by build**, because the hash comes before the number.
+
 ## Proposed
 
 - Refresh the Trivy DB cache occasionally: `podman volume rm trivy-db`
